@@ -1,5 +1,6 @@
 """Opt-in monitoring protocol; defaults never reference local research artifacts."""
 
+import math
 from dataclasses import dataclass
 
 
@@ -13,6 +14,8 @@ class RoutineValidationConfig:
     threads: int = 1
     seed: int = 2026110309
     boundary_samples: int = 10
+    policy_temperature: float = 1.0
+    greedy_policy_interval: int = 5
     tactical: bool = True
     tactical_directory: str | None = None
     tactical_budgets: tuple[int, ...] = (32, 512)
@@ -46,6 +49,19 @@ class RoutineValidationConfig:
                 raise ValueError(f"validation.routine.{name} must be positive")
         if self.games % 2:
             raise ValueError("Validation games must form complete seat pairs")
+        if (
+            type(self.policy_temperature) not in (int, float)
+            or not math.isfinite(self.policy_temperature)
+            or self.policy_temperature < 0
+        ):
+            raise ValueError(
+                "Validation policy temperature must be finite and nonnegative"
+            )
+        if (
+            type(self.greedy_policy_interval) is not int
+            or self.greedy_policy_interval < 0
+        ):
+            raise ValueError("Validation greedy policy interval must be nonnegative")
         if type(self.seed) is not int or not 0 <= self.seed < 2**32:
             raise ValueError("Validation seed must fit a uint32")
         for name in ("tactical_directory", "ordinary_panel", "fixed_score_panel"):

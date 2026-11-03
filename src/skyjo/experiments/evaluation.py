@@ -14,6 +14,7 @@ import numpy as np
 import torch
 
 from skyjo.analytics.comparisons import summarize_match
+from skyjo.analytics.game_stats import analyze_round
 from skyjo.engine import game as sj
 from skyjo.experiments import contestants, runs
 from skyjo.experiments.contestants import ContestantConfig
@@ -66,6 +67,7 @@ class MatchResult:
             "boundary_value_checkpoints": self.boundary_checkpoints,
             "games": list(self.games),
             **summarize_match(self.games),
+            "round_behavior": summarize_round_behavior(self.games),
             "evaluation_seconds": self.seconds,
             "games_per_second": len(self.games) / self.seconds
             if self.seconds > 0
@@ -98,11 +100,15 @@ def _play_game(agents, job, *, first_round=False):
             map(int, sj.get_fixed_perspective_round_scores(history[-1].state))
         )
         winners = tuple(i for i, score in enumerate(scores) if score == min(scores))
+        rounds = (
+            play.RoundResult(history, scores, scores, sj.get_player(history[-1].state)),
+        )
     else:
         result = play.play_game(
             players, environment_rng=streams.environment, action_rng=streams.actions
         )
         scores, winners = result.final_scores, result.winners
+        rounds = result.rounds
     variant_seat = seats.index("variant")
     return {
         "seed": seed,
@@ -112,6 +118,51 @@ def _play_game(agents, job, *, first_round=False):
         **({"round_scores": list(scores)} if first_round else {}),
         "variant_win_credit": (1.0 / len(winners) if variant_seat in winners else 0.0),
         "control_minus_variant": scores[1 - variant_seat] - scores[variant_seat],
+        "round_behavior": round_behavior(rounds, seats),
+    }
+
+
+def round_behavior(rounds, seats):
+    """Count round endings and explicit doubling flags in contestant order."""
+    counts = {
+        "rounds": len(rounds),
+        "no_progress_rounds": 0,
+        "unknown_ending_rounds": 0,
+        "doubled_rounds": {name: 0 for name in seats},
+    }
+    for result in rounds:
+        reason = analyze_round(result).ending_reason
+        counts["no_progress_rounds"] += int(reason == "no_progress")
+        counts["unknown_ending_rounds"] += int(reason == "unknown")
+        final = result.history[-1].state
+        _, doubled = sj.get_round_score_components(final)
+        fixed = np.roll(doubled, sj.get_player(final))
+        for seat, name in enumerate(seats):
+            counts["doubled_rounds"][name] += int(fixed[seat])
+    return counts
+
+
+def summarize_round_behavior(games):
+    """Round-weighted rates; doubling counts include zero/negative raw scores."""
+    records = [g["round_behavior"] for g in games]
+    rounds = sum(r["rounds"] for r in records)
+    no_progress = sum(r["no_progress_rounds"] for r in records)
+    unknown = sum(r["unknown_ending_rounds"] for r in records)
+    doubled = {
+        name: sum(r["doubled_rounds"][name] for r in records)
+        for name in ("control", "variant")
+    }
+    return {
+        "rounds": rounds,
+        "no_progress_rounds": no_progress,
+        "unknown_ending_rounds": unknown,
+        "no_progress_rate": no_progress / (rounds - unknown)
+        if rounds > unknown
+        else None,
+        "doubled_rounds": doubled,
+        "doubling_rate": {
+            name: count / rounds if rounds else 0.0 for name, count in doubled.items()
+        },
     }
 
 

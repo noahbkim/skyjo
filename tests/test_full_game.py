@@ -429,3 +429,33 @@ def test_no_progress_end_is_identified_before_automatic_reveals():
     assert stats.ending_reason == "no_progress"
     assert not stats.partial_start
     assert all(sj.get_is_visible(final, i) for i in range(2))
+    from skyjo.experiments import evaluation
+
+    behavior = evaluation.round_behavior((result,), ("control", "variant"))
+    assert behavior["no_progress_rounds"] == 1
+    assert behavior["doubled_rounds"] == {"control": 1, "variant": 1}
+
+
+def test_match_round_rates_preserve_seats_and_zero_score_doubling():
+    from skyjo.experiments import evaluation
+
+    final = completed_round(((-2, 0, 2), (-1, 0, 1)), (0, 0), ending_player=1)
+    history = [
+        play.RoundHistoryEntry(
+            dataclasses.replace(final, countdown=1), sj.MASK_REPLACE, None
+        ),
+        play.RoundHistoryEntry(final, None, None),
+    ]
+    result = play.RoundResult(history, (0, 0), (0, 0), 1)
+    first = evaluation.round_behavior((result,), ("control", "variant"))
+    assert first["doubled_rounds"] == {"control": 0, "variant": 1}
+    second = evaluation.round_behavior((result, result), ("variant", "control"))
+    summary = evaluation.summarize_round_behavior(
+        [{"round_behavior": first}, {"round_behavior": second}]
+    )
+    assert summary["rounds"] == 3
+    assert summary["doubling_rate"] == pytest.approx(
+        {"control": 2 / 3, "variant": 1 / 3}
+    )
+    assert summary["unknown_ending_rounds"] == 3
+    assert summary["no_progress_rate"] is None

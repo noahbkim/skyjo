@@ -207,12 +207,12 @@ class RoutineValidator:
             summary = result["summary"]
         return result, summary
 
-    def _match(self, candidate, control, mode, on_game):
+    def _match(self, candidate, control, mode, on_game, *, temperature=0.0):
         def contestant(item):
             return contestants.ContestantConfig(
                 checkpoint=item["path"],
                 mode=mode,
-                temperature=0.0,
+                temperature=temperature,
                 value=ValueConfig(boundary_samples=self.config.boundary_samples)
                 if mode == "value"
                 else ValueConfig(),
@@ -231,6 +231,8 @@ class RoutineValidator:
             **evaluation.paired_summary(result["games"], seed=self.config.seed),
             "games_per_second": result["games_per_second"],
             "seconds": result["evaluation_seconds"],
+            "temperature": temperature,
+            "round_behavior": result["round_behavior"],
         }
         return result, summary
 
@@ -287,23 +289,43 @@ class RoutineValidator:
                             "[VALIDATION] t-%s skipped: exact opponent unavailable", lag
                         )
                         continue
-                    for mode in ("policy", "value"):
-                        name = f"{mode}-lag-{lag}"
+                    comparisons = [
+                        ("policy", "policy", self.config.policy_temperature),
+                        ("value", "value", 0.0),
+                    ]
+                    if (
+                        self.config.policy_temperature > 0
+                        and self.config.greedy_policy_interval
+                        and candidate["iteration"] % self.config.greedy_policy_interval
+                        == 0
+                    ):
+                        comparisons.append(("policy-greedy", "policy", 0.0))
+                    for label, mode, temperature in comparisons:
+                        name = f"{label}-lag-{lag}"
                         job = self._job(
                             name,
                             candidate,
                             control,
                             state,
-                            lambda on_game, control=control, mode=mode: self._match(
-                                candidate, control, mode, on_game
+                            lambda on_game, control=control, mode=mode, temperature=temperature: (
+                                self._match(
+                                    candidate,
+                                    control,
+                                    mode,
+                                    on_game,
+                                    temperature=temperature,
+                                )
                             ),
                         )
                         jobs.append(job)
                         if job["status"] == "complete":
                             m = job["summary"]
+                            behavior = m["round_behavior"]
+                            rates = behavior["doubling_rate"]
                             logger.info(
-                                "[VALIDATION] %s vs t-%s | %s games | win %.1f%% [%.1f, %.1f] | margin %+.2f points | %.2f games/s%s",
-                                mode,
+                                "[VALIDATION] %s T=%g vs t-%s | %s games | win %.1f%% [%.1f, %.1f] | margin %+.2f points | %.2f games/s | no-progress %s | doubled new/old %.1f%%/%.1f%%%s",
+                                label,
+                                temperature,
                                 lag,
                                 m["games"],
                                 100 * m["variant_win_credit"],
@@ -311,6 +333,11 @@ class RoutineValidator:
                                 100 * m["win_credit_ci95"][1],
                                 m["control_minus_variant_points"],
                                 m["games_per_second"],
+                                f"{100 * behavior['no_progress_rate']:.1f}%"
+                                if behavior["no_progress_rate"] is not None
+                                else "n/a",
+                                100 * rates["variant"],
+                                100 * rates["control"],
                                 " (cached)" if job["reused"] else "",
                             )
         finally:

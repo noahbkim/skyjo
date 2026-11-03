@@ -82,7 +82,18 @@ iterations = 1
             settings,
             checkpoints={},
             boundary_checkpoints={},
-            games=({"variant_win_credit": 0.5, "control_minus_variant": 1.0},),
+            games=(
+                {
+                    "variant_win_credit": 0.5,
+                    "control_minus_variant": 1.0,
+                    "round_behavior": {
+                        "rounds": 1,
+                        "no_progress_rounds": 0,
+                        "unknown_ending_rounds": 0,
+                        "doubled_rounds": {"control": 0, "variant": 0},
+                    },
+                },
+            ),
             seconds=0.01,
             effective_workers=1,
         )

@@ -142,11 +142,12 @@ def test_balanced_seats_share_ties_and_restore_runtime_on_callback_failure(
         np.random.random()
         torch.rand(1)
         if len(played) <= 2:
-            return SimpleNamespace(final_scores=(100, 100), winners=(0, 1))
+            return SimpleNamespace(final_scores=(100, 100), winners=(0, 1), rounds=())
         seat = players.index("variant")
         return SimpleNamespace(
             final_scores=(80, 100) if seat == 0 else (100, 80),
             winners=(seat,),
+            rounds=(),
         )
 
     monkeypatch.setattr(evaluation.play, "play_game", play_game)
@@ -183,7 +184,7 @@ def test_recording_keeps_completed_game_when_interrupted(
         calls += 1
         if calls == 2:
             raise KeyboardInterrupt()
-        return SimpleNamespace(final_scores=(100, 100), winners=(0, 1))
+        return SimpleNamespace(final_scores=(100, 100), winners=(0, 1), rounds=())
 
     monkeypatch.setattr(evaluation.play, "play_game", play_game)
     contestant = ContestantConfig(checkpoint=str(model_checkpoint), iterations=1)
@@ -386,6 +387,9 @@ def test_component_faceoffs_match_serial_and_parallel_and_record_settings(
     )
     report = json.loads((path / "comparison.json").read_text())
     assert report["games"] == serial["games"]
+    assert report["round_behavior"] == serial["round_behavior"]
+    assert report["round_behavior"]["rounds"] >= 2
+    assert report["round_behavior"]["unknown_ending_rounds"] == 0
     assert report["settings"] == dataclasses.asdict(
         dataclasses.replace(settings, workers=2)
     )

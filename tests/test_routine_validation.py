@@ -151,7 +151,7 @@ def config(enabled=True, iterations=2):
     value["selfplay"]["games_per_iteration"] = 1
     value["budget"]["iterations"] = iterations
     value["validation"]["routine"].update(
-        enabled=enabled, games=2, workers=1, tactical=False
+        enabled=enabled, games=2, workers=1, tactical=False, greedy_policy_interval=2
     )
     return value
 
@@ -216,15 +216,25 @@ def test_validation_is_observational_and_continuation_keeps_relative_opponents(
         (child.path / "metrics/validation/000002/summary.json").read_text()
     )
     matches = [j for j in summary["jobs"] if j["name"].endswith("lag-1")]
-    assert len(matches) == 2 and all(j["status"] == "complete" for j in matches)
+    assert len(matches) == 3 and all(j["status"] == "complete" for j in matches)
     for job in matches:
         detail = json.loads(Path(job["path"]).read_text())
+        expected_temperature = 1.0 if job["name"] == "policy-lag-1" else 0.0
+        for contestant in ("control", "variant"):
+            assert (
+                detail["result"]["settings"][contestant]["temperature"]
+                == expected_temperature
+            )
         assert (
             detail["control"]["sha256"]
             == validation_lineage.reference(first.checkpoint.path, 1)["sha256"]
         )
     assert any(j["status"] == "skipped" for j in summary["jobs"])
     assert json.loads((child.path / "status.json").read_text())["status"] == "complete"
+    initial = json.loads(
+        (first.path / "metrics/validation/000001/summary.json").read_text()
+    )
+    assert not any(j["name"].startswith("policy-greedy") for j in initial["jobs"])
 
 
 def test_failed_validation_preserves_saved_training_and_rng(tmp_path, monkeypatch):
@@ -282,7 +292,7 @@ def test_completed_cache_reused_but_interrupted_and_changed_protocol_rerun(
     assert len(calls) == 1
     changed = training_validation.RoutineValidator(
         RoutineValidationConfig(
-            enabled=True, games=2, workers=1, tactical=False, seed=settings.seed + 1
+            enabled=True, games=2, workers=1, tactical=False, policy_temperature=0.25
         ),
         tmp_path / "validation",
         SearchConfig(),
@@ -307,3 +317,7 @@ def test_monitoring_config_paths_inherit_at_declaration_and_missing_panels_fail_
         experiment_config.load_configuration(child)
     with pytest.raises(ValueError, match="seat pairs"):
         RoutineValidationConfig(games=3)
+    with pytest.raises(ValueError, match="temperature"):
+        RoutineValidationConfig(policy_temperature=float("nan"))
+    with pytest.raises(ValueError, match="interval"):
+        RoutineValidationConfig(greedy_policy_interval=-1)

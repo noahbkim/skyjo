@@ -10,7 +10,13 @@ Each completed iteration is saved before validation. Policy-only and value-only
 faceoffs compare it against exactly one and five iterations earlier, where those
 snapshots exist. Each comparison uses 256 games (128 swapped-seat pairs), eight
 workers, one thread each, and a fixed evaluation seed panel independent of
-training. Policy play is greedy. Value play evaluates every legal action one
+training. Routine policy play samples at temperature 1. Every five iterations,
+an additional greedy policy matchup uses the same games, seeds, and opponents.
+`policy_temperature` controls the routine temperature;
+`greedy_policy_interval` controls the extra greedy cadence (zero disables it).
+No extra greedy match is added when the routine temperature is already zero.
+The cadence uses absolute checkpoint iterations, including on continuation.
+Value play evaluates every legal action one
 engine action ahead, enumerates ordinary chance, and samples ten round endings.
 It does not use a boundary teacher. Full-game searched faceoffs remain manual.
 
@@ -20,6 +26,16 @@ panel, not a fresh final tournament. Intervals resample complete seat pairs
 Relative win rates are kept separate by lag, never added into cumulative Elo or
 used to automatically select checkpoints. An unavailable exact checkpoint is
 reported as skipped; changed checkpoint bytes fail that comparison.
+
+Sampled and greedy policy results are separate series. Greedy play can repeatedly
+replace visible cards and trigger no-progress endings, so its relative strength
+can differ sharply from sampled play. Neither protocol alone establishes searched
+strength. Each comparison records temperature, round counts, no-progress ending
+rate, and separate candidate/opponent doubling rates. These rates weight rounds
+equally; unknown end triggers are excluded from the no-progress denominator.
+Doubling uses engine multiplier flags, including when the raw score is zero or
+negative. Counts are retained per game as well as aggregated in the summary.
+Temperature and cadence are part of the persisted protocol/cache identity.
 
 ## What to inspect while running
 
