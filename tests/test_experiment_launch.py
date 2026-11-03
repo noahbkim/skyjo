@@ -156,7 +156,7 @@ def test_real_smoke_cli_and_saved_config_rerun(tmp_path):
         assert iteration_metrics["round/count"] == len(round_records)
         assert iteration_metrics["generation/decisions_per_second"] > 0
         log = (run_path / "logs/train.log").read_text()
-        assert "games/s" in log and "replay-equivalent passes" in log
+        assert "games/s" in log and "sample/replay exposure (not epochs)" in log
         assert "[TARGETS]" not in log and "[SELF-PLAY] Completed" not in log
         assert "decisions/game mean" in log
         assert "Replay training averages" in log

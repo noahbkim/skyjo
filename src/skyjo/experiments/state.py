@@ -24,6 +24,7 @@ class TrainingState:
     next_game_index: int = 0
     replay_ratio: float = 4.0
     diagnostic_done: bool = False
+    validation_lineage: tuple[dict, ...] = ()
 
     def point(self) -> dict:
         point = {
@@ -56,6 +57,7 @@ class TrainingState:
 
     def continuation_state(self) -> dict:
         return {
+            "validation_lineage": list(self.validation_lineage),
             "next_game_index": self.next_game_index,
             "replay_ratio": self.replay_ratio,
             "diagnostic_done": self.diagnostic_done,

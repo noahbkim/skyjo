@@ -23,15 +23,18 @@ from skyjo.experiments import (
     experiment_training,
     runs,
     training_budget,
+    validation_lineage,
 )
 from skyjo.experiments.artifacts import RunArtifacts
 from skyjo.experiments.generation import (
     configure_torch_worker,
     generate_iteration,
 )
+from skyjo.experiments.run_progress import RunProgress
 from skyjo.experiments.settings import SelfPlayRunConfig
 from skyjo.experiments.state import TrainingRunResult
 from skyjo.experiments.training_setup import prepare_training
+from skyjo.experiments.training_validation import RoutineValidator
 from skyjo.learning import (
     boundary_inference,
     buffer,
@@ -185,6 +188,14 @@ def train_self_play(
     model = learner.model
     initial_iteration = state.progress.iteration
     recording = experiment_training.RecipeRecording(recorder)
+    monitor = RunProgress(
+        checkpoints_dir.parent,
+        budget,
+        enabled=observations.live_status or settings.validation.enabled,
+        recorder=recorder,
+        parent=parent,
+    )
+    monitor.phase("checkpoint_save", initial_iteration)
     artifacts = RunArtifacts(
         recorder,
         checkpoints_dir.parent / "data" / "replay",
@@ -199,6 +210,68 @@ def train_self_play(
         role="initial",
     )
     state = dataclasses.replace(state, snapshot=initial)
+    monitor.checkpoint(initial, initial_iteration)
+    validator = (
+        RoutineValidator(
+            settings.validation,
+            checkpoints_dir.parent / "metrics/validation",
+            model_player_config.search,
+            recorder=recorder,
+            monitor=monitor,
+        )
+        if settings.validation.enabled
+        else None
+    )
+    validation_report = None
+    if validator:
+        if players != 2:
+            raise ValueError("Routine validation requires two players")
+        initial_reference = (
+            next(
+                (
+                    r
+                    for r in state.validation_lineage
+                    if r["iteration"] == initial_iteration
+                ),
+                None,
+            )
+            if parent
+            else None
+        )
+        initial_reference = initial_reference or validation_lineage.reference(
+            initial.path, initial_iteration
+        )
+        state = dataclasses.replace(
+            state,
+            validation_lineage=validation_lineage.remember(
+                state.validation_lineage,
+                initial_reference,
+                max(settings.validation.lags),
+            ),
+        )
+
+    def validate_snapshot(candidate, *, include_matches=True):
+        monitor.phase("validation", state.progress.iteration)
+        started = time.perf_counter()
+        try:
+            report = validator.evaluate(
+                state, candidate, include_matches=include_matches
+            )
+        except Exception as error:
+            logger.exception(
+                "[VALIDATION] Unexpected failure; saved checkpoint retained; training continues"
+            )
+            report = {
+                "status": "degraded",
+                "iteration": state.progress.iteration,
+                "jobs": [],
+                "error": str(error),
+                "seconds": time.perf_counter() - started,
+            }
+            recording.event("validation_failed", state, context=report)
+        monitor.validation(report)
+        return report
+
     if "bootstrap" in run_configuration:
         recording.event(
             "bootstrap_started", state, context=run_configuration["bootstrap"]
@@ -235,6 +308,14 @@ def train_self_play(
     if observations.concept_interval:
         recording.concepts(state, evaluate_concepts())
         last_concepts = initial_iteration
+    initial_validation_seconds = 0.0
+    if validator:
+        validation_report = validate_snapshot(
+            initial_reference, include_matches=parent is not None
+        )
+        initial_validation_seconds = validation_report["seconds"]
+    if parent is None:
+        monitor.finish_iteration(state, recording.latest_metrics, validation_report)
     worker_settings = {
         "model_settings": model_settings,
         "auxiliary_objectives": auxiliary_objectives,
@@ -254,7 +335,7 @@ def train_self_play(
         "auxiliary_targets": run_configuration["auxiliary_targets"],
         "selfplay": dataclasses.asdict(settings.generation),
     }
-    phase_totals = {}
+    phase_totals = {"time/initial_validation_seconds": initial_validation_seconds}
     final_saved = False
     with contextlib.ExitStack() as resources:
         if budget.stop_reason(0) is None:
@@ -272,6 +353,8 @@ def train_self_play(
             iteration = state.progress.iteration + 1
             iteration_started = time.perf_counter()
             timings = {}
+            recording.latest_metrics = {}
+            validation_report = None
             logger.info(
                 "[LEARN] Starting iteration %s | additional %s/%s | elapsed %.1fs / %ss",
                 iteration,
@@ -282,6 +365,7 @@ def train_self_play(
             )
 
             generation = state.snapshot
+            monitor.phase("generation", iteration)
             started = time.perf_counter()
             generated = generate_iteration(
                 pool,
@@ -295,10 +379,25 @@ def train_self_play(
                         for name, value in model.state_dict().items()
                     },
                 },
-                progress_interval_seconds=observations.progress_interval_seconds,
+                progress_interval_seconds=max(
+                    60.0, observations.progress_interval_seconds
+                )
+                if monitor.enabled
+                else observations.progress_interval_seconds,
+                **(
+                    {
+                        "on_progress": lambda done, total: monitor.progress(
+                            done, total, "games"
+                        ),
+                        "on_idle": monitor.idle,
+                    }
+                    if monitor.enabled
+                    else {}
+                ),
             )
             timings["generation"] = time.perf_counter() - started
 
+            monitor.phase("target_construction", iteration)
             prepared = prepare_iteration(
                 generated,
                 training_data_buffer,
@@ -311,6 +410,7 @@ def train_self_play(
                 games=len(prepared.games), positions=prepared.positions
             )
             started = time.perf_counter()
+            monitor.phase("replay_save", iteration)
             if training_data_buffer:
                 artifacts.save_replay(
                     training_data_buffer,
@@ -322,6 +422,7 @@ def train_self_play(
                 )
             timings["replay_save"] = time.perf_counter() - started
 
+            monitor.phase("training", iteration)
             trained = train.train_iteration(
                 learner,
                 training_data_buffer,
@@ -330,6 +431,15 @@ def train_self_play(
                 replay_ratio=state.replay_ratio,
                 gradient_diagnostic=training_config.gradient_diagnostic
                 and not state.diagnostic_done,
+                **(
+                    {
+                        "on_progress": lambda done, total: monitor.progress(
+                            done, total, "steps"
+                        )
+                    }
+                    if monitor.enabled
+                    else {}
+                ),
             )
             timings["training"] = trained.seconds
             timings["gradient_diagnostic"] = (trained.gradient_scales or {}).get(
@@ -382,6 +492,7 @@ def train_self_play(
                     iteration + 1,
                 )
 
+            monitor.phase("validation_concepts", iteration)
             concepts = None
             started = time.perf_counter()
             is_final = budget.stop_reason(iteration - initial_iteration) is not None
@@ -391,7 +502,12 @@ def train_self_play(
             timings["validation"] = time.perf_counter() - started
             started = time.perf_counter()
             is_final = budget.stop_reason(iteration - initial_iteration) is not None
-            if is_final or iteration % settings.schedule.checkpoint_interval == 0:
+            monitor.phase("checkpoint_save", iteration)
+            if (
+                validator
+                or is_final
+                or iteration % settings.schedule.checkpoint_interval == 0
+            ):
                 saved = artifacts.save_checkpoint(
                     checkpoints_dir / f"checkpoint_{iteration:06d}.pth",
                     learner,
@@ -400,8 +516,33 @@ def train_self_play(
                     role="final" if is_final else "periodic",
                 )
                 state = dataclasses.replace(state, snapshot=saved)
+                monitor.checkpoint(saved, iteration)
                 final_saved = is_final
             timings["checkpoint_save"] = time.perf_counter() - started
+            if validator:
+                candidate = validation_lineage.reference(state.snapshot.path, iteration)
+                validation_report = validate_snapshot(candidate)
+                timings["routine_validation"] = validation_report["seconds"]
+                timings["validation"] += validation_report["seconds"]
+                state = dataclasses.replace(
+                    state,
+                    validation_lineage=validation_lineage.remember(
+                        state.validation_lineage,
+                        candidate,
+                        max(settings.validation.lags),
+                    ),
+                )
+                if budget.stop_reason(iteration - initial_iteration) is not None:
+                    # The already-saved checkpoint is final; do not rewrite its identity.
+                    final_saved = True
+                    recording.event("final_checkpoint_selected", state)
+                logger.info(
+                    "[TIMING] Routine validation %.1fs | %.1f%% of iteration so far",
+                    validation_report["seconds"],
+                    100
+                    * validation_report["seconds"]
+                    / max(time.perf_counter() - iteration_started, 1e-9),
+                )
 
             started = time.perf_counter()
             recording.save_rounds(state, prepared, generation)
@@ -421,6 +562,7 @@ def train_self_play(
                 phase_totals[f"time/{phase}_seconds"] = (
                     phase_totals.get(f"time/{phase}_seconds", 0) + seconds
                 )
+            monitor.phase("iteration_summary", iteration)
             recording.iteration(
                 state,
                 prepared=prepared,
@@ -428,12 +570,16 @@ def train_self_play(
                 timings=timings,
                 budget_metrics=budget.metrics(),
             )
+            monitor.finish_iteration(state, recording.latest_metrics, validation_report)
 
     if observations.concept_interval and last_concepts != state.progress.iteration:
         concepts = evaluate_concepts()
     else:
         concepts = None
+    if validator and state.progress.iteration == initial_iteration:
+        final_saved = True
     if not final_saved:
+        monitor.phase("checkpoint_save", state.progress.iteration)
         saved = artifacts.save_checkpoint(
             checkpoints_dir / f"checkpoint_{state.progress.iteration:06d}_final.pth",
             learner,
@@ -460,6 +606,8 @@ def train_self_play(
         {key: value for key, value in metrics.items() if key.startswith("time/")}
     )
     assert state.snapshot is not None
+    monitor.checkpoint(state.snapshot, state.progress.iteration)
+    monitor.complete()
     return TrainingRunResult(
         recorder.manifest["run_id"] if recorder else None,
         recorder.path if recorder else checkpoints_dir.parent,
@@ -584,6 +732,22 @@ def launch(
             recorder.register_artifact(
                 result_path, kind="training_result", progress=result.progress
             )
+    except BaseException as error:
+        status_path = recorder.path / "status.json"
+        if status_path.exists():
+            try:
+                status = json.loads(status_path.read_text())
+                status.update(
+                    status="interrupted"
+                    if isinstance(error, KeyboardInterrupt)
+                    else "failed",
+                    error=str(error),
+                    updated_at=runs.utc_now(),
+                )
+                runs._atomic_json(status_path, status)
+            except (OSError, ValueError):
+                logger.exception("Could not update live status after run failure")
+        raise
     finally:
         root_logger.removeHandler(handler)
         handler.close()

@@ -1,12 +1,13 @@
 """Immutable recipe settings composed once from validated external configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from skyjo.learning import buffer, objectives, train
 
 from .contestants import ContestantConfig
 from .experiment_training import ObservationConfig
+from .validation_config import RoutineValidationConfig
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,8 @@ class SelfPlayRunConfig:
     dataset_id: str | None = None
     bootstrap_checkpoint: Path | None = None
 
+    validation: RoutineValidationConfig = field(default_factory=RoutineValidationConfig)
+
     @classmethod
     def from_resolved(cls, config, *, search=None):
         t, shapes = config["training"], config["derived"]
@@ -104,7 +107,10 @@ class SelfPlayRunConfig:
                     for s in shapes["target_specs"]
                 ),
             ),
-            ObservationConfig(**config["logging"], **config["validation"]),
+            ObservationConfig(
+                **config["logging"],
+                concept_interval=config["validation"]["concept_interval"],
+            ),
             objectives.resolve(config["auxiliary_objectives"]),
             AuxiliaryTargetSettings(**config["auxiliary_targets"]),
             Path(config["replay"]["initial_dataset"])
@@ -114,6 +120,7 @@ class SelfPlayRunConfig:
             Path(config["bootstrap_checkpoint"])
             if config["bootstrap_checkpoint"]
             else None,
+            RoutineValidationConfig(**config["validation"]["routine"]),
         )
 
 

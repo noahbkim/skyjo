@@ -118,6 +118,7 @@ def train_iteration(
     *,
     replay_ratio: float,
     gradient_diagnostic: bool = False,
+    on_progress=None,
 ) -> TrainingResult:
     """Fit one explicit replay budget without mutating the resolved settings."""
     if not math.isfinite(replay_ratio) or replay_ratio <= 0:
@@ -128,12 +129,15 @@ def train_iteration(
     diagnostics = TrainingDiagnostics()
     started = time.perf_counter()
     scales = {} if gradient_diagnostic else None
+    if on_progress is not None:
+        on_progress(0, steps)
     details = learner.fit(
         replay,
         batch_size=config.batch_size,
         steps=steps,
         diagnostics=diagnostics,
         gradient_scales=scales,
+        **({"on_progress": on_progress} if on_progress is not None else {}),
     )
     return TrainingResult(
         details,
@@ -192,6 +196,7 @@ def train_steps(
     gradient_scales: dict | None = None,
     *,
     sampling_rng: np.random.Generator,
+    on_progress=None,
 ) -> list[losses.LossDetails]:
     """Run exactly ``optimizer_steps`` updates sampled from the replay buffer."""
     if optimizer_steps < 0:
@@ -199,7 +204,7 @@ def train_steps(
     if training_batch_size < 1:
         raise ValueError("training_batch_size must be at least one")
     loss_details = []
-    for _ in range(optimizer_steps):
+    for step in range(optimizer_steps):
         batch = training_data_buffer.sample_batch(
             batch_size=training_batch_size,
             rng=sampling_rng,
@@ -214,6 +219,8 @@ def train_steps(
         )
         gradient_scales = None
         loss_details.append(step_loss_details)
+        if on_progress is not None:
+            on_progress(step + 1, optimizer_steps)
     return loss_details
 
 

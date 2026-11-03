@@ -65,12 +65,22 @@ class Learner:
             policy_scale=settings["policy_scale"],
         )
 
-    def fit(self, replay, *, steps, batch_size, diagnostics=None, gradient_scales=None):
+    def fit(
+        self,
+        replay,
+        *,
+        steps,
+        batch_size,
+        diagnostics=None,
+        gradient_scales=None,
+        on_progress=None,
+    ):
         return train.train_steps(
             self.model,
             replay,
             training_batch_size=batch_size,
             optimizer_steps=steps,
+            on_progress=on_progress,
             optimizer=self.optimizer,
             loss_function=self.loss_function,
             diagnostics=diagnostics,

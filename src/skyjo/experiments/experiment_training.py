@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 class ObservationConfig:
     progress_interval_seconds: float = 0.0
     concept_interval: int = 1
+    live_status: bool = False
 
     def __post_init__(self):
         if (
@@ -111,8 +112,11 @@ class RecipeRecording:
 
     def __init__(self, recorder: runs.RunRecorder | None):
         self.recorder = recorder
+        self.latest_metrics = {}
 
     def event(self, kind: str, state: TrainingState, *, metrics=None, context=None):
+        if metrics:
+            self.latest_metrics.update(metrics)
         if self.recorder is not None:
             self.recorder.record_event(
                 kind,
@@ -164,6 +168,7 @@ class RecipeRecording:
                 "training/sampled_positions": result.sampled_positions,
                 "training/replay_ratio": ratio,
                 "training/replay_equivalent_passes": passes,
+                "training/sample_replay_exposure": passes,
                 "training/positions_per_second": rate,
                 "training/steps_per_second": result.steps / result.seconds,
                 **{f"loss/{key}": value for key, value in mean_losses.items()},
@@ -176,7 +181,7 @@ class RecipeRecording:
         )
         logger.info(
             "[TRAIN] %s new positions | %s replay positions | %s updates | %s sampled "
-            "| replay ratio %.2f | %.2f replay-equivalent passes | %.0f positions/s "
+            "| replay ratio %.2f | %.2f sample/replay exposure (not epochs) | %.0f positions/s "
             "| loss %.4f",
             new_positions,
             replay_positions,
@@ -249,6 +254,7 @@ class RecipeRecording:
                 / timings["generation"],
                 **round_metrics,
                 "replay/games": replay.game_count,
+                "replay/capacity": replay.max_size,
                 "replay/positions": len(replay),
                 "replay/evicted_games": max(
                     0, before[0] + prepared.training_games - replay.game_count
@@ -271,6 +277,14 @@ class RecipeRecording:
             round_metrics["game/rounds/mean"],
         )
         logger.info("[ROUNDS] %s", game_stats.format_summary(round_metrics))
+        logger.info(
+            "[REPLAY] %s retained games | %s/%s positions | %s new labeled positions | %s positions evicted",
+            replay.game_count,
+            len(replay),
+            replay.max_size,
+            prepared.training_positions,
+            max(0, before[1] + prepared.training_positions - len(replay)),
+        )
         behavior = [
             f"{name} {100 * round_metrics[f'action/{name}/rate']:.1f}%"
             for name in ("take", "flip", "replace_face_up", "replace_face_down")
@@ -297,12 +311,14 @@ class RecipeRecording:
                 budget_metrics["budget/max_seconds"] or "unlimited",
             )
         logger.info(
-            "[TIMING] Generation %.1fs (%.1f decisions/s) | targets %.1fs | training %.1fs | validation %.1fs",
+            "[TIMING] Generation %.1fs (%.1f decisions/s) | targets %.1fs | training %.1fs | validation %.1fs | replay save %.1fs | checkpoint save %.1fs",
             timings["generation"],
             new_positions / timings["generation"],
             timings["target"],
             timings["training"],
             timings["validation"],
+            timings.get("replay_save", 0.0),
+            timings.get("checkpoint_save", 0.0),
         )
         logger.debug("[LEARN] Phase timings (seconds): %s", timings)
 

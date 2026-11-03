@@ -130,6 +130,8 @@ def generate_iteration(
     first_game_index: int,
     worker_kwargs: dict,
     progress_interval_seconds: float = 0.0,
+    on_progress=None,
+    on_idle=None,
 ) -> list[GeneratedGame]:
     """Collect actual completions; deterministic ordering is restored before replay."""
     sizes = game_batch_sizes(total_games, games_per_task)
@@ -144,6 +146,8 @@ def generate_iteration(
     progress = experiment_training.GenerationProgress(
         total_games, progress_interval_seconds
     )
+    if on_progress is not None:
+        on_progress(0, total_games)
     for size, offset in zip(sizes, starts, strict=True):
         pool.apply_async(
             play_games_locally,
@@ -158,11 +162,19 @@ def generate_iteration(
     generated = []
     tasks = 0
     while tasks < len(sizes):
-        succeeded, result = completed.get()
+        try:
+            succeeded, result = completed.get(
+                timeout=60 if on_idle is not None else None
+            )
+        except queue.Empty:
+            on_idle()
+            continue
         if not succeeded:
             raise result
         tasks += 1
         generated.extend(result)
+        if on_progress is not None:
+            on_progress(len(generated), total_games)
         progress.games += len(result)
         progress.decisions += sum(
             len(r.history) - 1 for g in result for r in g.result.rounds

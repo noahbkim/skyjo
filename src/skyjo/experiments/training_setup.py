@@ -16,7 +16,7 @@ from skyjo.learning import (
 )
 from skyjo.learning.learner import Learner
 
-from . import experiment_config
+from . import experiment_config, validation_lineage
 from .settings import SelfPlayRunConfig
 from .state import TrainingState
 
@@ -173,6 +173,7 @@ def prepare_training(
         "requested": checkpoint.normalize_configuration(
             settings if requested_settings is None else requested_settings
         ),
+        "validation": dataclasses.asdict(settings.validation),
         "seed": run_seed,
         "auxiliary_objectives": auxiliary_objectives or {},
         "run_id": run_id,
@@ -219,6 +220,11 @@ def prepare_training(
         progress,
         inherited_progress=progress if parent else None,
         inherited_generated_positions=parent.generated_positions if parent else 0,
+        validation_lineage=validation_lineage.parent_history(
+            parent, max(settings.validation.lags)
+        )
+        if settings.validation.enabled
+        else (),
         next_game_index=next_game,
         replay_ratio=active_replay_ratio,
         diagnostic_done=bool(

@@ -269,3 +269,49 @@ def launch_comparison(
             path, kind="checkpoint_comparison", progress={"evaluated_games": completed}
         )
     return recorder.path
+
+
+def paired_summary(games, *, seed=0):
+    """Exploratory intervals resampling complete swapped-seat pairs, never seats."""
+    groups = {}
+    for record in games:
+        groups.setdefault(record["seed_index"], []).append(record)
+    if not groups:
+        raise ValueError("Paired evaluation requires completed games")
+    for pair in groups.values():
+        if (
+            len(pair) != 2
+            or len({g["seed"] for g in pair}) != 1
+            or {tuple(g["seats"]) for g in pair}
+            != {("control", "variant"), ("variant", "control")}
+        ):
+            raise ValueError("Incomplete paired-seat result")
+    means = np.array(
+        [
+            [
+                np.mean([g[key] for g in groups[index]])
+                for key in ("variant_win_credit", "control_minus_variant")
+            ]
+            for index in sorted(groups)
+        ]
+    )
+    if not np.isfinite(means).all() or np.any((means[:, 0] < 0) | (means[:, 0] > 1)):
+        raise ValueError("Invalid paired results")
+    rng = np.random.default_rng(seed)
+    # Bound temporary memory for large manual comparisons.
+    draws = np.concatenate(
+        [
+            means[rng.integers(len(means), size=(100, len(means)))].mean(axis=1)
+            for _ in range(100)
+        ]
+    )
+    limits = np.quantile(draws, [0.025, 0.975], axis=0)
+    return {
+        "games": len(games),
+        "seat_pairs": len(groups),
+        "variant_win_credit": float(means[:, 0].mean()),
+        "win_credit_ci95": limits[:, 0].tolist(),
+        "control_minus_variant_points": float(means[:, 1].mean()),
+        "score_margin_ci95": limits[:, 1].tolist(),
+        "interval_method": "10000 bootstrap resamples of whole swapped-seat pairs; exploratory, without multiplicity correction",
+    }

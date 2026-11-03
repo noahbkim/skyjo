@@ -15,6 +15,8 @@ from skyjo.engine import game
 from skyjo.learning import buffer, models, objectives, observations, replay_io
 from skyjo.search.configuration import DEFAULT_SEARCH_CONFIG, SearchConfig
 
+from .validation_config import RoutineValidationConfig
+
 SEARCH_DEFAULTS = dataclasses.asdict(DEFAULT_SEARCH_CONFIG)
 
 DEFAULTS = {
@@ -65,8 +67,13 @@ DEFAULTS = {
         "dataset_id": None,
     },
     "budget": {"iterations": 10, "max_seconds": 0.0, "checkpoint_interval": 1},
-    "logging": {"progress_interval_seconds": 0.0},
-    "validation": {"concept_interval": 1},
+    "logging": {"progress_interval_seconds": 0.0, "live_status": False},
+    "validation": {
+        "concept_interval": 1,
+        "routine": json.loads(
+            json.dumps(dataclasses.asdict(RoutineValidationConfig()))
+        ),
+    },
     "execution": {
         "device": "cpu",
         "workers": 8,
@@ -137,6 +144,12 @@ def resolve_paths(config: dict, directory: pathlib.Path) -> dict:
                 "search.boundary_value_checkpoint must be a nonempty path string"
             )
         search["boundary_value_checkpoint"] = str((directory / checkpoint).resolve())
+    routine = config.get("validation", {}).get("routine", {})
+    for name in ("tactical_directory", "ordinary_panel", "fixed_score_panel"):
+        if routine.get(name) is not None:
+            if not isinstance(routine[name], str) or not routine[name]:
+                raise ValueError(f"validation.routine.{name} must be a path")
+            routine[name] = str((directory / routine[name]).resolve())
     return config
 
 
@@ -253,6 +266,13 @@ def resolve_configuration(supplied: dict, *, base_directory: pathlib.Path) -> di
         raise ValueError("logging.progress_interval_seconds cannot be negative")
     if config["validation"]["concept_interval"] < 0:
         raise ValueError("validation.concept_interval cannot be negative")
+    routine = RoutineValidationConfig(**config["validation"]["routine"])
+    if routine.enabled:
+        if config["players"] != 2:
+            raise ValueError("Routine validation currently requires two players")
+        from .validation_panels import load_panels
+
+        load_panels(routine)
     if not 2 <= config["players"] <= game.PLAYER_COUNT or config["seed"] < 0:
         raise ValueError(
             "players must be between two and eight and seed must be nonnegative"
