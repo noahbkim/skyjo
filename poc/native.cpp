@@ -452,7 +452,11 @@ public:
     py::dict result(int slot) const {return trees.at(slot)->result();}
 };
 
+#include "model.hpp"
+
 PYBIND11_MODULE(_native,m) {
+    py::class_<Model>(m,"Model")
+        .def(py::init<py::dict,int,int,int,bool,bool,bool>()).def("evaluate",&Model::evaluate);
     py::class_<Batch>(m,"Batch")
         .def(py::init<int,py::dict,int>()).def("set",&Batch::set).def("remove",&Batch::remove)
         .def("advance",&Batch::advance).def("submit",&Batch::submit).def("done",&Batch::done)

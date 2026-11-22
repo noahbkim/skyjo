@@ -6,3 +6,5 @@ __pycache__/
 build/
 *.npz
 *.npy
+*.dSYM/
+.ruff_cache/
