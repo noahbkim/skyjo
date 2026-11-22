@@ -1,0 +1,89 @@
+{
+  "environment": {
+    "python": "3.12.7",
+    "torch": "2.5.1",
+    "numpy": "2.1.3",
+    "platform": "macOS-15.7.9-arm64-arm-64bit",
+    "threads": 1
+  },
+  "checkpoint": "/Users/urolyi1/repos/skyjo/.runs/native-backend-maintenance/inputs/rich-checkpoint.pth",
+  "checkpoint_sha256": "a7773a2412924fe0ac60e50c79679b323b8711e4b7b58f62d6052960190b296b",
+  "records": [
+    {
+      "variant": "native-all",
+      "games": 4,
+      "concurrency": 4,
+      "iterations": 128,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 14.414458834100515,
+      "cpu_seconds": 14.152951000000002,
+      "generation_seconds": 14.223110209219158,
+      "replay_seconds": 0.19134791614487767,
+      "write_seconds": 0.0,
+      "positions": 1382,
+      "games_per_second": 0.277499144854272,
+      "positions_per_second": 95.875954547151,
+      "traversals_per_second": 12437.223462231157,
+      "parameters": 99484,
+      "replay_sha256": "720d428915f1187a66d0f6a030086829cb95f28bc1c925f0105fc256b3156304",
+      "final_scores": [
+        [
+          114,
+          52
+        ],
+        [
+          111,
+          67
+        ],
+        [
+          104,
+          84
+        ],
+        [
+          49,
+          121
+        ]
+      ],
+      "peak_rss_bytes": 295026688,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 0.3776708682999015,
+      "inference_backend": "native",
+      "inference_verification": {
+        "positions": 4,
+        "max_value_error": 8.940696716308594e-08,
+        "max_policy_error": 0.0,
+        "seconds": 0.8015144998207688
+      },
+      "inference_seconds": 13.203339085914195,
+      "evaluation_batches": 55608,
+      "evaluated_states": 177136,
+      "mean_batch_size": 3.185440943749101,
+      "prepare_seconds": 0.006227958016097546,
+      "repeat": 0
+    }
+  ]
+}

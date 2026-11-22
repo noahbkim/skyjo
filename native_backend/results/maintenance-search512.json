@@ -1,0 +1,116 @@
+[
+  {
+    "model": "cp15",
+    "checkpoint_sha256": "a7773a2412924fe0ac60e50c79679b323b8711e4b7b58f62d6052960190b296b",
+    "roots": 32,
+    "iterations": 512,
+    "noise": 0.25,
+    "inference_rows": 2048,
+    "max_value_error": 8.344650268554688e-07,
+    "max_policy_error": 7.748603820800781e-07,
+    "comparisons": {
+      "native-eager": {
+        "exact_policies": 32,
+        "greedy_matches": 32,
+        "mean_tv": 0.0,
+        "max_tv": 0.0
+      },
+      "native-all": {
+        "exact_policies": 28,
+        "greedy_matches": 32,
+        "mean_tv": 0.00140380859375,
+        "max_tv": 0.03125
+      }
+    },
+    "timings": {
+      "reference": {
+        "wall_seconds": 10.367596084252,
+        "cpu_seconds": 10.087389
+      },
+      "native-eager": {
+        "wall_seconds": 6.091807583346963,
+        "cpu_seconds": 5.683947
+      },
+      "native-all": {
+        "wall_seconds": 1.255972667131573,
+        "cpu_seconds": 1.205521000000001
+      }
+    }
+  },
+  {
+    "model": "cp15",
+    "checkpoint_sha256": "a7773a2412924fe0ac60e50c79679b323b8711e4b7b58f62d6052960190b296b",
+    "roots": 32,
+    "iterations": 512,
+    "noise": 0.0,
+    "inference_rows": 2048,
+    "max_value_error": 8.344650268554688e-07,
+    "max_policy_error": 7.748603820800781e-07,
+    "comparisons": {
+      "native-eager": {
+        "exact_policies": 32,
+        "greedy_matches": 32,
+        "mean_tv": 0.0,
+        "max_tv": 0.0
+      },
+      "native-all": {
+        "exact_policies": 30,
+        "greedy_matches": 32,
+        "mean_tv": 0.0016479491023346782,
+        "max_tv": 0.029296875
+      }
+    },
+    "timings": {
+      "native-all": {
+        "wall_seconds": 1.2563120839186013,
+        "cpu_seconds": 1.2034500000000001
+      },
+      "reference": {
+        "wall_seconds": 10.615457333158702,
+        "cpu_seconds": 10.198144
+      },
+      "native-eager": {
+        "wall_seconds": 5.624246625229716,
+        "cpu_seconds": 5.432056999999997
+      }
+    }
+  },
+  {
+    "model": "old29",
+    "checkpoint_sha256": "8f99fab2f00e8470f3a0e0f03e50be9743fe9596b31839ec80dae534797f835a",
+    "roots": 32,
+    "iterations": 512,
+    "noise": 0.0,
+    "inference_rows": 2048,
+    "max_value_error": 1.4901161193847656e-07,
+    "max_policy_error": 5.364418029785156e-07,
+    "comparisons": {
+      "native-eager": {
+        "exact_policies": 32,
+        "greedy_matches": 32,
+        "mean_tv": 0.0,
+        "max_tv": 0.0
+      },
+      "native-all": {
+        "exact_policies": 31,
+        "greedy_matches": 32,
+        "mean_tv": 0.0001220703125,
+        "max_tv": 0.00390625
+      }
+    },
+    "timings": {
+      "native-all": {
+        "wall_seconds": 0.8365979171358049,
+        "cpu_seconds": 0.7957509999999957
+      },
+      "reference": {
+        "wall_seconds": 6.611393500119448,
+        "cpu_seconds": 6.420130999999998
+      },
+      "native-eager": {
+        "wall_seconds": 1.6638269172981381,
+        "cpu_seconds": 1.6136139999999983
+      }
+    }
+  }
+]

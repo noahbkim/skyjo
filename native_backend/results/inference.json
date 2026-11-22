@@ -1,0 +1,372 @@
+{
+  "errors": [
+    {
+      "checkpoint": "checkpoint.pth",
+      "backend": "eager",
+      "max_value_error": 0.0,
+      "max_policy_error": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "backend": "traced",
+      "max_value_error": 0.0,
+      "max_policy_error": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "backend": "specialized",
+      "max_value_error": 1.0728836059570312e-06,
+      "max_policy_error": 2.384185791015625e-07
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "backend": "eager",
+      "max_value_error": 0.0,
+      "max_policy_error": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "backend": "traced",
+      "max_value_error": 0.0,
+      "max_policy_error": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "backend": "specialized",
+      "max_value_error": 8.344650268554688e-07,
+      "max_policy_error": 4.917383193969727e-07
+    }
+  ],
+  "records": [
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "eager",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.44286691676825285,
+      "cpu_seconds": 0.44200400000000006,
+      "states_per_second": 2312.207033825124,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "eager",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.16707524983212352,
+      "cpu_seconds": 0.16680800000000007,
+      "states_per_second": 6128.974824391469,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "eager",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.10093108378350735,
+      "cpu_seconds": 0.10072100000000006,
+      "states_per_second": 10145.536554392243,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "eager",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.0788454171270132,
+      "cpu_seconds": 0.07870899999999992,
+      "states_per_second": 12987.438424612857,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "eager",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.153436207678169,
+      "cpu_seconds": 0.15313299999999996,
+      "states_per_second": 13347.566594552836,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "traced",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.259811207652092,
+      "cpu_seconds": 0.259579,
+      "states_per_second": 3941.3234296313267,
+      "prepare_seconds": 0.664065457880497
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "traced",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.11794737493619323,
+      "cpu_seconds": 0.11773299999999987,
+      "states_per_second": 8681.83798540629,
+      "prepare_seconds": 0.664065457880497
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "traced",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.09521020809188485,
+      "cpu_seconds": 0.09506199999999998,
+      "states_per_second": 10755.149269412002,
+      "prepare_seconds": 0.664065457880497
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "traced",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.07529033394530416,
+      "cpu_seconds": 0.0752250000000001,
+      "states_per_second": 13600.683465475142,
+      "prepare_seconds": 0.664065457880497
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "traced",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.1531758331693709,
+      "cpu_seconds": 0.152968,
+      "states_per_second": 13370.255330914166,
+      "prepare_seconds": 0.664065457880497
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "specialized",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.04904133267700672,
+      "cpu_seconds": 0.04896199999999995,
+      "states_per_second": 20880.34611017224,
+      "prepare_seconds": 0.0004472089931368828
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "specialized",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.04059349978342652,
+      "cpu_seconds": 0.040524000000000004,
+      "states_per_second": 25225.713610879095,
+      "prepare_seconds": 0.0004472089931368828
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "specialized",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.03716229181736708,
+      "cpu_seconds": 0.037131000000000025,
+      "states_per_second": 27554.812954820332,
+      "prepare_seconds": 0.0004472089931368828
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "specialized",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.03681237483397126,
+      "cpu_seconds": 0.03673700000000002,
+      "states_per_second": 27816.732949677305,
+      "prepare_seconds": 0.0004472089931368828
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "parameters": 9900,
+      "backend": "specialized",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.07952916575595737,
+      "cpu_seconds": 0.07940499999999995,
+      "states_per_second": 25751.558947373826,
+      "prepare_seconds": 0.0004472089931368828
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "eager",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.7785825002938509,
+      "cpu_seconds": 0.7773479999999999,
+      "states_per_second": 1315.2106547649403,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "eager",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.37550308275967836,
+      "cpu_seconds": 0.37505399999999955,
+      "states_per_second": 2727.0082377868493,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "eager",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.28858524980023503,
+      "cpu_seconds": 0.2880799999999999,
+      "states_per_second": 3548.3449022735394,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "eager",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.2662940421141684,
+      "cpu_seconds": 0.2658480000000001,
+      "states_per_second": 3845.37330189678,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "eager",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.5127497501671314,
+      "cpu_seconds": 0.511908,
+      "states_per_second": 3994.151141628937,
+      "prepare_seconds": 0.0
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "traced",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.4943161248229444,
+      "cpu_seconds": 0.49352600000000013,
+      "states_per_second": 2071.548850175137,
+      "prepare_seconds": 0.13403483293950558
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "traced",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.3006059997715056,
+      "cpu_seconds": 0.3001889999999996,
+      "states_per_second": 3406.452302277251,
+      "prepare_seconds": 0.13403483293950558
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "traced",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.25884325010702014,
+      "cpu_seconds": 0.2584660000000003,
+      "states_per_second": 3956.0622097606242,
+      "prepare_seconds": 0.13403483293950558
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "traced",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.26309420773759484,
+      "cpu_seconds": 0.2626310000000007,
+      "states_per_second": 3892.1419395949533,
+      "prepare_seconds": 0.13403483293950558
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "traced",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.49710462521761656,
+      "cpu_seconds": 0.4963809999999995,
+      "states_per_second": 4119.857060479876,
+      "prepare_seconds": 0.13403483293950558
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "specialized",
+      "batch": 1,
+      "calls": 1024,
+      "wall_seconds": 0.08193558407947421,
+      "cpu_seconds": 0.08186500000000052,
+      "states_per_second": 12497.62251046824,
+      "prepare_seconds": 0.0003670421428978443
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "specialized",
+      "batch": 4,
+      "calls": 256,
+      "wall_seconds": 0.06472708331421018,
+      "cpu_seconds": 0.06464800000000004,
+      "states_per_second": 15820.2710143621,
+      "prepare_seconds": 0.0003670421428978443
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "specialized",
+      "batch": 16,
+      "calls": 64,
+      "wall_seconds": 0.055867791175842285,
+      "cpu_seconds": 0.0557749999999988,
+      "states_per_second": 18328.98667457586,
+      "prepare_seconds": 0.0003670421428978443
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "specialized",
+      "batch": 64,
+      "calls": 16,
+      "wall_seconds": 0.07421683287248015,
+      "cpu_seconds": 0.07413600000000109,
+      "states_per_second": 13797.40902928913,
+      "prepare_seconds": 0.0003670421428978443
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "parameters": 99484,
+      "backend": "specialized",
+      "batch": 256,
+      "calls": 8,
+      "wall_seconds": 0.14402054157108068,
+      "cpu_seconds": 0.1437740000000005,
+      "states_per_second": 14220.193714444678,
+      "prepare_seconds": 0.0003670421428978443
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "files_checked": 26,
+  "training_positions_checked": 105502,
+  "finite_normalized_legal_policies": true,
+  "selected_actions_legal": true,
+  "winner_targets_consistent_within_games": true
+}

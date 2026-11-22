@@ -1,0 +1,26 @@
+{
+  "prototype_tests": {
+    "command": "python -m pytest tests -q",
+    "passed": 29,
+    "seconds": 21.35
+  },
+  "reference_checks": {
+    "selection": [
+      "test_mcts_core.py",
+      "test_mcts_boundary_sampling.py",
+      "test_mcts_symmetry.py",
+      "test_search_batching.py",
+      "test_reproducible_generation.py"
+    ],
+    "unique_tests": 75,
+    "initial_result": "71 passed; 4 could not locate relative fixture paths from the outer directory",
+    "corrected_rerun": "All 6 tests in test_search_batching.py passed from reference/ (including the four path failures)."
+  },
+  "lint": "ruff check passed",
+  "engine_differential_games": 12,
+  "full_selfplay_differential_games": 5,
+  "paired_searches": 72,
+  "specialized_inference_audit_positions_per_checkpoint": 1024,
+  "fixed_root_paired_searches": 768,
+  "scope": "two-player sampled-chance PUCT/current-mixture; additional recycling and round-boundary checks included"
+}

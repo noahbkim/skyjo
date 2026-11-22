@@ -1,0 +1,151 @@
+{
+  "environment": {
+    "python": "3.12.7",
+    "torch": "2.5.1",
+    "numpy": "2.1.3",
+    "platform": "macOS-15.7.9-arm64-arm-64bit",
+    "threads": 1
+  },
+  "checkpoint": "inputs/checkpoint.pth",
+  "checkpoint_sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401",
+  "records": [
+    {
+      "variant": "native",
+      "games": 4,
+      "concurrency": 4,
+      "iterations": 32,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 12.751862582750618,
+      "cpu_seconds": 12.554825000000001,
+      "generation_seconds": 12.700080291833729,
+      "replay_seconds": 0.04746941616758704,
+      "write_seconds": 0.004309542011469603,
+      "positions": 1762,
+      "games_per_second": 0.3136796663266102,
+      "positions_per_second": 138.1758930168718,
+      "traversals_per_second": 4439.656971007927,
+      "parameters": 9900,
+      "replay_sha256": "92bebb01e244f75857fc1ec34b639da364caf42abbc50f65e57e4c19e23df055",
+      "final_scores": [
+        [
+          101,
+          76
+        ],
+        [
+          81,
+          100
+        ],
+        [
+          111,
+          77
+        ],
+        [
+          99,
+          115
+        ]
+      ],
+      "peak_rss_bytes": 293634048,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 0.15429042791947722,
+      "inference_seconds": 12.1162463943474,
+      "evaluation_batches": 17886,
+      "evaluated_states": 57938,
+      "mean_batch_size": 3.2392933020239294,
+      "prepare_seconds": 0.0,
+      "repeat": 0
+    },
+    {
+      "variant": "native-traced",
+      "games": 4,
+      "concurrency": 4,
+      "iterations": 32,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 8.355384999886155,
+      "cpu_seconds": 8.336861,
+      "generation_seconds": 8.306155916769058,
+      "replay_seconds": 0.04489658307284117,
+      "write_seconds": 0.004331541713327169,
+      "positions": 1762,
+      "games_per_second": 0.47873317627548,
+      "positions_per_second": 210.88196414934893,
+      "traversals_per_second": 6788.218348534486,
+      "parameters": 9900,
+      "replay_sha256": "92bebb01e244f75857fc1ec34b639da364caf42abbc50f65e57e4c19e23df055",
+      "final_scores": [
+        [
+          101,
+          76
+        ],
+        [
+          81,
+          100
+        ],
+        [
+          111,
+          77
+        ],
+        [
+          99,
+          115
+        ]
+      ],
+      "peak_rss_bytes": 320192512,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 0.12642721692100167,
+      "inference_seconds": 7.800061452202499,
+      "evaluation_batches": 17886,
+      "evaluated_states": 57938,
+      "mean_batch_size": 3.2392933020239294,
+      "prepare_seconds": 0.1586001249961555,
+      "repeat": 0
+    }
+  ]
+}

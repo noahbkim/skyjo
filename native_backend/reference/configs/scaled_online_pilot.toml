@@ -1,0 +1,73 @@
+extends = "baseline.toml"
+name = "rich-board-search512-online-pilot"
+description = "Fresh online scaling pilot: rich board model, 512 visits, 2048 games, larger replay and learner budget."
+tags = ["pilot", "fresh", "online", "search512", "rich-board"]
+seed = 2026111348
+players = 2
+notes = "Fresh weights, empty Adam and empty replay. This bundles capacity, search, fresh data, replay retention and optimization; it does not isolate any one scaling effect. The 48-hour budget is checked at completed-iteration boundaries, so the last iteration finishes and can overshoot. Keep all checkpoints and only the latest replay."
+
+[model]
+name = "equivariant_rich_board_v1"
+embedding_dimensions = 32
+global_state_embedding_dimensions = 64
+num_heads = 2
+policy_normalization = "groups"
+
+[training]
+batch_size = 256
+# Samples per newly generated position. The filling iteration uses 16;
+# 32 applies from the next iteration once whole-game eviction starts.
+replay_ratio = 16.0
+replay_ratio_after_fill = 32.0
+learn_rate = 0.001
+value_scale = 1.0
+policy_scale = 1.0
+gradient_diagnostic = true
+
+[auxiliary_objectives]
+round_raw_score = 1.0
+round_doubled = 0.1
+
+[auxiliary_targets]
+mode = "observed"
+
+[selfplay]
+games_per_iteration = 2048
+games_per_task = 32
+concurrent_games = 16
+start_state = "standard"
+# Every decision gets the full search budget.
+fast_search_iterations = 0
+full_search_probability = 1.0
+
+[search]
+iterations = 512
+# Preserve the established search512 recipe: explore with root noise, act
+# with sharpened visits, and learn the unsharpened visit distribution.
+target_strategy = "visits"
+action_strategy = "visits"
+action_softmax_temperature = 0.25
+group_root_noise = false
+fpu_reduction = 0.0
+
+[replay]
+# Float32 inputs and four targets occupy about 8.42 GiB at capacity;
+# atomic replacement needs space for the old and new copies together.
+capacity = 4194304
+
+[budget]
+iterations = 0
+max_seconds = 172800.0
+checkpoint_interval = 1
+
+[execution]
+device = "mps"
+workers = 8
+threads_per_worker = 1
+debug = false
+
+[logging]
+progress_interval_seconds = 60.0
+
+[validation]
+concept_interval = 1

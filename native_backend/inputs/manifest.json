@@ -1,0 +1,14 @@
+[
+  {
+    "file": "checkpoint.pth",
+    "source": "/Users/urolyi1/repos/skyjo/.runs/diagnostics/batched-mcts-20261101/inputs/checkpoint.pth",
+    "sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401",
+    "parameters": 9900
+  },
+  {
+    "file": "rich-checkpoint.pth",
+    "source": "/Users/urolyi1/repos/skyjo/.runs/scaled-repair-20261115/continuation-20261121/training/20261121T122408Z-rich-board-search512-two-iterations-cp13-31e330a5fd/checkpoints/checkpoint_000015.pth",
+    "sha256": "a7773a2412924fe0ac60e50c79679b323b8711e4b7b58f62d6052960190b296b",
+    "parameters": 99484
+  }
+]
