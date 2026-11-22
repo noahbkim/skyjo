@@ -46,13 +46,16 @@ games per second improved **7.33×** for the small model and **9.46×** for the
 larger model. Position throughput is the more useful replay-generation measure;
 the fixed-work comparison below removes the game-length issue.
 
+The user confirmed that training was running concurrently on this machine.
 Existing experiment workers remained active. Their CPU use increased during
 the measurements, and some benchmark jobs overlapped. These are shared-machine
 measurements, not controlled idle-machine capacity estimates. Small-model
 reference rates ranged 19.7–27.5 positions/s and specialized rates 175.1–198.3;
 larger-model ranges were 8.8–12.2 and 93.4–94.9. CPU-time gains help separate
-scheduling delays but cannot eliminate effects of frequency, caches or core
-placement. Two repeats do not support precise confidence intervals.
+scheduling delays but cannot eliminate effects of frequency, caches, memory
+bandwidth or core placement. Two repeats do not support precise confidence
+intervals; the observed speedups need a controlled idle-machine comparison
+before being treated as capacity estimates.
 
 The reference/native/frozen small-model sweep used reversed timing order on
 the second repeat. Its specialized runs were measured separately with the same
