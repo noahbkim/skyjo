@@ -30,6 +30,8 @@ clones. Contents and paths are preserved; `storage.json` records the operation.
 `resume_native.py launch ROOT PILOT` starts one caffeinated process group after
 the audits pass and the implementation is committed. It writes commands, PIDs,
 environment, code hashes and a 24-hour target to `launch.json` and `plan.json`.
+The inner training recorder identifies the frozen learner source and its existing
+dependency lock; the outer plan separately fingerprints the native implementation.
 There is no automatic retry or restart. `sequence-status.json` reports the phase;
 the three console logs and ordinary training `run.json`/`trajectory.jsonl` give
 details. To cancel all work, send SIGTERM to the recorded **process group**.

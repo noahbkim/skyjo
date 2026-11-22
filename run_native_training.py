@@ -17,10 +17,12 @@ def launch(config: Path, runs_dir: Path, audit_dir: Path):
 
     install()
     install_restore_gate(config, audit_dir)
-    result = selfplay_training.launch(
-        config, runs_dir, repository=Path(__file__).resolve().parent
-    )
+    # The learner's recorder fingerprints its frozen source and dependency lock.
+    # The separate native implementation is fingerprinted in the outer plan.json.
+    repository = Path(selfplay_training.__file__).resolve().parents[3]
+    result = selfplay_training.launch(config, runs_dir, repository=repository)
     print(f"Completed training: {result.path}", flush=True)
+    return result
 
 
 if __name__ == "__main__":
