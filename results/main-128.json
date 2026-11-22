@@ -1,0 +1,703 @@
+{
+  "environment": {
+    "python": "3.12.7",
+    "torch": "2.5.1",
+    "numpy": "2.1.3",
+    "platform": "macOS-15.7.9-arm64-arm-64bit",
+    "threads": 1
+  },
+  "checkpoint": "inputs/checkpoint.pth",
+  "checkpoint_sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401",
+  "records": [
+    {
+      "variant": "reference",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 228.99638187512755,
+      "cpu_seconds": 228.527215,
+      "generation_seconds": 228.26871050009504,
+      "replay_seconds": 0.7215157500468194,
+      "write_seconds": 0.006153999827802181,
+      "positions": 6294,
+      "games_per_second": 0.06987009955783866,
+      "positions_per_second": 27.485150413564778,
+      "traversals_per_second": 3529.314193938396,
+      "parameters": 9900,
+      "replay_sha256": "dac529497ba76a49c0e07101ebc4f62fa9f15c6284371fb588add0ed10ec7d77",
+      "final_scores": [
+        [
+          110,
+          75
+        ],
+        [
+          125,
+          28
+        ],
+        [
+          42,
+          103
+        ],
+        [
+          106,
+          119
+        ],
+        [
+          117,
+          107
+        ],
+        [
+          89,
+          111
+        ],
+        [
+          118,
+          96
+        ],
+        [
+          73,
+          161
+        ],
+        [
+          132,
+          49
+        ],
+        [
+          112,
+          64
+        ],
+        [
+          86,
+          119
+        ],
+        [
+          99,
+          118
+        ],
+        [
+          107,
+          85
+        ],
+        [
+          63,
+          116
+        ],
+        [
+          88,
+          109
+        ],
+        [
+          95,
+          106
+        ]
+      ],
+      "peak_rss_bytes": 402210816,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "repeat": 0
+    },
+    {
+      "variant": "native",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 94.17912500025705,
+      "cpu_seconds": 94.03706599999998,
+      "generation_seconds": 93.4441915419884,
+      "replay_seconds": 0.7200891249813139,
+      "write_seconds": 0.014843165874481201,
+      "positions": 6294,
+      "games_per_second": 0.16988902795557223,
+      "positions_per_second": 66.83009637202322,
+      "traversals_per_second": 8621.531062612872,
+      "parameters": 9900,
+      "replay_sha256": "dac529497ba76a49c0e07101ebc4f62fa9f15c6284371fb588add0ed10ec7d77",
+      "final_scores": [
+        [
+          110,
+          75
+        ],
+        [
+          125,
+          28
+        ],
+        [
+          42,
+          103
+        ],
+        [
+          106,
+          119
+        ],
+        [
+          117,
+          107
+        ],
+        [
+          89,
+          111
+        ],
+        [
+          118,
+          96
+        ],
+        [
+          73,
+          161
+        ],
+        [
+          132,
+          49
+        ],
+        [
+          112,
+          64
+        ],
+        [
+          86,
+          119
+        ],
+        [
+          99,
+          118
+        ],
+        [
+          107,
+          85
+        ],
+        [
+          63,
+          116
+        ],
+        [
+          88,
+          109
+        ],
+        [
+          95,
+          106
+        ]
+      ],
+      "peak_rss_bytes": 407437312,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 1.2649424434639513,
+      "inference_seconds": 90.63484398182482,
+      "evaluation_batches": 98808,
+      "evaluated_states": 807550,
+      "mean_batch_size": 8.17292122095377,
+      "prepare_seconds": 0.0,
+      "repeat": 0
+    },
+    {
+      "variant": "native-traced",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261122,
+      "first_index": 0,
+      "wall_seconds": 85.78241949994117,
+      "cpu_seconds": 83.825604,
+      "generation_seconds": 84.8326852498576,
+      "replay_seconds": 0.9289125842042267,
+      "write_seconds": 0.020820374600589275,
+      "positions": 6294,
+      "games_per_second": 0.1865184042752603,
+      "positions_per_second": 73.37167728178052,
+      "traversals_per_second": 9496.716950868324,
+      "parameters": 9900,
+      "replay_sha256": "dac529497ba76a49c0e07101ebc4f62fa9f15c6284371fb588add0ed10ec7d77",
+      "final_scores": [
+        [
+          110,
+          75
+        ],
+        [
+          125,
+          28
+        ],
+        [
+          42,
+          103
+        ],
+        [
+          106,
+          119
+        ],
+        [
+          117,
+          107
+        ],
+        [
+          89,
+          111
+        ],
+        [
+          118,
+          96
+        ],
+        [
+          73,
+          161
+        ],
+        [
+          132,
+          49
+        ],
+        [
+          112,
+          64
+        ],
+        [
+          86,
+          119
+        ],
+        [
+          99,
+          118
+        ],
+        [
+          107,
+          85
+        ],
+        [
+          63,
+          116
+        ],
+        [
+          88,
+          109
+        ],
+        [
+          95,
+          106
+        ]
+      ],
+      "peak_rss_bytes": 421199872,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 1.3465335355140269,
+      "inference_seconds": 81.67930848291144,
+      "evaluation_batches": 98808,
+      "evaluated_states": 807550,
+      "mean_batch_size": 8.17292122095377,
+      "prepare_seconds": 0.12165524996817112,
+      "repeat": 0
+    },
+    {
+      "variant": "native-traced",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261123,
+      "first_index": 0,
+      "wall_seconds": 102.40386904217303,
+      "cpu_seconds": 97.328078,
+      "generation_seconds": 101.44897520914674,
+      "replay_seconds": 0.9379447079263628,
+      "write_seconds": 0.01694795908406377,
+      "positions": 6524,
+      "games_per_second": 0.1562440965332151,
+      "positions_per_second": 63.708530361418454,
+      "traversals_per_second": 8231.448353996868,
+      "parameters": 9900,
+      "replay_sha256": "3881601bb366bb5b4cd0f5cbe93d7963012f1836a3f5b151bc289f584f3c99b7",
+      "final_scores": [
+        [
+          89,
+          110
+        ],
+        [
+          110,
+          88
+        ],
+        [
+          90,
+          116
+        ],
+        [
+          105,
+          47
+        ],
+        [
+          86,
+          141
+        ],
+        [
+          43,
+          111
+        ],
+        [
+          138,
+          79
+        ],
+        [
+          84,
+          115
+        ],
+        [
+          104,
+          129
+        ],
+        [
+          49,
+          112
+        ],
+        [
+          41,
+          109
+        ],
+        [
+          105,
+          96
+        ],
+        [
+          84,
+          101
+        ],
+        [
+          68,
+          102
+        ],
+        [
+          44,
+          114
+        ],
+        [
+          106,
+          67
+        ]
+      ],
+      "peak_rss_bytes": 451231744,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 1.8561604567803442,
+      "inference_seconds": 97.39074714714661,
+      "evaluation_batches": 92783,
+      "evaluated_states": 837630,
+      "mean_batch_size": 9.027839151568713,
+      "prepare_seconds": 0.12002766644582152,
+      "repeat": 1
+    },
+    {
+      "variant": "native",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261123,
+      "first_index": 0,
+      "wall_seconds": 131.29977795900777,
+      "cpu_seconds": 120.802235,
+      "generation_seconds": 130.2072343751788,
+      "replay_seconds": 1.0691059166565537,
+      "write_seconds": 0.02343670930713415,
+      "positions": 6524,
+      "games_per_second": 0.1218585457547023,
+      "positions_per_second": 49.68782203147986,
+      "traversals_per_second": 6413.407089147025,
+      "parameters": 9900,
+      "replay_sha256": "3881601bb366bb5b4cd0f5cbe93d7963012f1836a3f5b151bc289f584f3c99b7",
+      "final_scores": [
+        [
+          89,
+          110
+        ],
+        [
+          110,
+          88
+        ],
+        [
+          90,
+          116
+        ],
+        [
+          105,
+          47
+        ],
+        [
+          86,
+          141
+        ],
+        [
+          43,
+          111
+        ],
+        [
+          138,
+          79
+        ],
+        [
+          84,
+          115
+        ],
+        [
+          104,
+          129
+        ],
+        [
+          49,
+          112
+        ],
+        [
+          41,
+          109
+        ],
+        [
+          105,
+          96
+        ],
+        [
+          84,
+          101
+        ],
+        [
+          68,
+          102
+        ],
+        [
+          44,
+          114
+        ],
+        [
+          106,
+          67
+        ]
+      ],
+      "peak_rss_bytes": 451526656,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "native_seconds": 2.105854347348213,
+      "inference_seconds": 125.70888018328696,
+      "evaluation_batches": 92783,
+      "evaluated_states": 837630,
+      "mean_batch_size": 9.027839151568713,
+      "prepare_seconds": 0.0,
+      "repeat": 1
+    },
+    {
+      "variant": "reference",
+      "games": 16,
+      "concurrency": 16,
+      "iterations": 128,
+      "seed": 20261123,
+      "first_index": 0,
+      "wall_seconds": 330.94585999986157,
+      "cpu_seconds": 291.69162600000004,
+      "generation_seconds": 330.0452904999256,
+      "replay_seconds": 0.8132893340662122,
+      "write_seconds": 0.08727908274158835,
+      "positions": 6524,
+      "games_per_second": 0.04834627633657872,
+      "positions_per_second": 19.71319417623997,
+      "traversals_per_second": 2530.173961080012,
+      "parameters": 9900,
+      "replay_sha256": "3881601bb366bb5b4cd0f5cbe93d7963012f1836a3f5b151bc289f584f3c99b7",
+      "final_scores": [
+        [
+          89,
+          110
+        ],
+        [
+          110,
+          88
+        ],
+        [
+          90,
+          116
+        ],
+        [
+          105,
+          47
+        ],
+        [
+          86,
+          141
+        ],
+        [
+          43,
+          111
+        ],
+        [
+          138,
+          79
+        ],
+        [
+          84,
+          115
+        ],
+        [
+          104,
+          129
+        ],
+        [
+          49,
+          112
+        ],
+        [
+          41,
+          109
+        ],
+        [
+          105,
+          96
+        ],
+        [
+          84,
+          101
+        ],
+        [
+          68,
+          102
+        ],
+        [
+          44,
+          114
+        ],
+        [
+          106,
+          67
+        ]
+      ],
+      "peak_rss_bytes": 451526656,
+      "config": {
+        "dirichlet_epsilon": 0.25,
+        "after_state_evaluate_all_children": false,
+        "c_puct": 1.0,
+        "fpu_reduction": 0.0,
+        "boundary_samples": 1,
+        "merge_symmetric_actions": true,
+        "uniform_group_priors": false,
+        "group_root_noise": false,
+        "dirichlet_alpha": null,
+        "fpu_mode": "parent",
+        "root_strategy": "puct",
+        "interior_strategy": "puct",
+        "valuation": "current_mixture",
+        "action_strategy": "visits",
+        "target_strategy": "visits",
+        "gumbel_candidates": 16,
+        "gumbel_scale": 1.0,
+        "completed_q_scale": 0.1,
+        "completed_q_visit_offset": 50.0,
+        "completed_q_rescale": true,
+        "replicas": 1,
+        "uncertainty_z": 1.0
+      },
+      "repeat": 1
+    }
+  ]
+}

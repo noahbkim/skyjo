@@ -1,0 +1,191 @@
+{
+  "full_game": {
+    "9900": {
+      "reference": {
+        "games": 32,
+        "positions": 12818,
+        "wall_seconds": 559.9422418749891,
+        "cpu_seconds": 520.2188410000001,
+        "positions_per_wall_second": 22.891646747490263,
+        "positions_per_cpu_second": 24.63963045890527,
+        "games_per_wall_second": 0.05714875143701735,
+        "individual_positions_per_second": [
+          27.485150413564778,
+          19.71319417623997
+        ],
+        "wall_throughput_ratio": 1.0,
+        "cpu_throughput_ratio": 1.0
+      },
+      "native": {
+        "games": 32,
+        "positions": 12818,
+        "wall_seconds": 225.47890295926481,
+        "cpu_seconds": 214.83930099999998,
+        "positions_per_wall_second": 56.84789056435896,
+        "positions_per_cpu_second": 59.6631991462307,
+        "games_per_wall_second": 0.14192015119827484,
+        "individual_positions_per_second": [
+          66.83009637202322,
+          49.68782203147986
+        ],
+        "wall_throughput_ratio": 2.483346488412482,
+        "cpu_throughput_ratio": 2.4214323849433868
+      },
+      "native-traced": {
+        "games": 32,
+        "positions": 12818,
+        "wall_seconds": 188.1862885421142,
+        "cpu_seconds": 181.153682,
+        "positions_per_wall_second": 68.11335777596496,
+        "positions_per_cpu_second": 70.75760127249305,
+        "games_per_wall_second": 0.17004426968566694,
+        "individual_positions_per_second": [
+          73.37167728178052,
+          63.708530361418454
+        ],
+        "wall_throughput_ratio": 2.975467799555862,
+        "cpu_throughput_ratio": 2.8716989644185102
+      },
+      "native-all": {
+        "games": 32,
+        "positions": 14286,
+        "wall_seconds": 76.37124420842156,
+        "cpu_seconds": 75.48402000000002,
+        "positions_per_wall_second": 187.05993529465982,
+        "positions_per_cpu_second": 189.25860069455757,
+        "games_per_wall_second": 0.41900587494253916,
+        "individual_positions_per_second": [
+          198.26336216194036,
+          175.1444167134852
+        ],
+        "wall_throughput_ratio": 8.171536864868328,
+        "cpu_throughput_ratio": 7.681064901123776
+      }
+    },
+    "99484": {
+      "reference": {
+        "games": 16,
+        "positions": 6456,
+        "wall_seconds": 631.0739200841635,
+        "cpu_seconds": 585.203059,
+        "positions_per_wall_second": 10.23018032362832,
+        "positions_per_cpu_second": 11.032068101339162,
+        "games_per_wall_second": 0.025353606750008226,
+        "individual_positions_per_second": [
+          8.770361262448715,
+          12.192892612487235
+        ],
+        "wall_throughput_ratio": 1.0,
+        "cpu_throughput_ratio": 1.0
+      },
+      "native-all": {
+        "games": 16,
+        "positions": 6278,
+        "wall_seconds": 66.68301420845091,
+        "cpu_seconds": 63.25968100000006,
+        "positions_per_wall_second": 94.1469139408574,
+        "positions_per_cpu_second": 99.2417271278999,
+        "games_per_wall_second": 0.2399411632771135,
+        "individual_positions_per_second": [
+          93.36391141609494,
+          94.8584317257317
+        ],
+        "wall_throughput_ratio": 9.20285967231773,
+        "cpu_throughput_ratio": 8.995750045800854
+      }
+    }
+  },
+  "fixed_work": [
+    {
+      "checkpoint": "checkpoint.pth",
+      "iterations": 32,
+      "reference_traversals_per_second": 2924.998793553178,
+      "native_traversals_per_second": 17416.101421796004,
+      "wall_ratio": 5.9542251641887285,
+      "cpu_ratio": 6.112773581007201
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "iterations": 128,
+      "reference_traversals_per_second": 2951.4907479167114,
+      "native_traversals_per_second": 20682.282453714633,
+      "wall_ratio": 7.007402096148556,
+      "cpu_ratio": 6.715405562793505
+    },
+    {
+      "checkpoint": "checkpoint.pth",
+      "iterations": 512,
+      "reference_traversals_per_second": 2692.08892025359,
+      "native_traversals_per_second": 19161.13344385262,
+      "wall_ratio": 7.117570782932266,
+      "cpu_ratio": 7.388072968068508
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "iterations": 32,
+      "reference_traversals_per_second": 1835.7396911773496,
+      "native_traversals_per_second": 12585.516863136536,
+      "wall_ratio": 6.855828701434694,
+      "cpu_ratio": 7.000819172570361
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "iterations": 128,
+      "reference_traversals_per_second": 1696.1412195191142,
+      "native_traversals_per_second": 13624.095466648647,
+      "wall_ratio": 8.032406329062221,
+      "cpu_ratio": 8.01113972626917
+    },
+    {
+      "checkpoint": "rich-checkpoint.pth",
+      "iterations": 512,
+      "reference_traversals_per_second": 1626.5221222949951,
+      "native_traversals_per_second": 13706.101707344058,
+      "wall_ratio": 8.426630981203614,
+      "cpu_ratio": 8.354256397939011
+    }
+  ],
+  "conservative_backends_have_identical_replays": true,
+  "scaling_shards_identical": true,
+  "scaling": [
+    {
+      "workers": 1,
+      "games": 32,
+      "games_per_task": 8,
+      "concurrency": 8,
+      "iterations": 128,
+      "wall_seconds_including_startup": 93.70137270912528,
+      "positions": 12168,
+      "positions_per_second": 129.85935689301803,
+      "games_per_second": 0.3415104717765103,
+      "task_cpu_seconds": 79.858515,
+      "checkpoint_sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401"
+    },
+    {
+      "workers": 2,
+      "games": 32,
+      "games_per_task": 8,
+      "concurrency": 8,
+      "iterations": 128,
+      "wall_seconds_including_startup": 52.042918249964714,
+      "positions": 12168,
+      "positions_per_second": 233.80702714548968,
+      "games_per_second": 0.6148771259578952,
+      "task_cpu_seconds": 79.839054,
+      "checkpoint_sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401"
+    },
+    {
+      "workers": 4,
+      "games": 32,
+      "games_per_task": 8,
+      "concurrency": 8,
+      "iterations": 128,
+      "wall_seconds_including_startup": 32.1454714583233,
+      "positions": 12168,
+      "positions_per_second": 378.52921260700276,
+      "games_per_second": 0.9954745893675286,
+      "task_cpu_seconds": 80.090959,
+      "checkpoint_sha256": "7d5d9e439bc9dac8116ef9e554c7a192599eff3d129280bf8aa6b43028b1e401"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "hardware": "Apple M1 Pro, 10 CPU cores, 32 GiB RAM",
+  "compiler": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: arm64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin\n",
+  "implementation_commit": "6e42510b1fee445c93445d1c7b1ce6e2afafa6ec",
+  "core_sources": {
+    "poc/__init__.py": "d241a7549228ff96ec6a647ceb932e98f7469454371b53f51e4cd5b3a7bbf852",
+    "poc/benchmark.py": "e657b2c0a3a32017dac5929f33c0dddd78856e2e99d2664de08b70002820cba4",
+    "poc/generation.py": "9f01dbabce49c4e2d8d6535bf30d4c0ffebc2e629fa07c36a323d5a37bfb0e25",
+    "poc/inference.py": "5cd92211636303c2941d7988c8ddb301595757b04ea3cc2b8f980501709b4ae5",
+    "poc/model.hpp": "fae7566d3f4ea949b3393662f0cb8adff85fd499bf6bab86013bc686c04eedf8",
+    "poc/native.cpp": "c19bab27c5400c777f7ade349d45d61eeb6b6db7c350276195b8f67d9be43cf1",
+    "poc/parallel.py": "6b1631504552536bd9c87cb2e2dc6507624b12c7c0402d0b31a3ded81ee731e6",
+    "poc/search.py": "b246da56c7311d5c8d57f85c169588ee8eb8c9e627fbf5cee1586a80cf9b139c",
+    "poc/state.py": "3bb44762a0f3e3c2d9498f17ad1bec77417a46049ed8a32509eecdda0157eaca"
+  },
+  "benchmark_semantics": "Complete games; 128 traversals; reference target construction; NPZ serialization. Fixed-root search separately at 32/128/512.",
+  "environment_note": "Shared local machine with active experiment workers; no cloud or GPU benchmark."
+}
