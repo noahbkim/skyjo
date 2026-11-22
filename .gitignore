@@ -8,3 +8,4 @@ build/
 *.npy
 *.dSYM/
 .ruff_cache/
+runs/

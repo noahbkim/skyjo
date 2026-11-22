@@ -444,6 +444,7 @@ public:
         for(int i=0;i<int(waiting.size());++i) trees[waiting[i]]->request_state.pack(out.mutable_data()+i*PACK);
         return out;
     }
+    std::vector<int> pending_slots() const { return waiting; }
     void submit(py::array_t<float,py::array::c_style> values,py::array_t<float,py::array::c_style> policies) {
         if(values.size()!=int(waiting.size())*2 || policies.size()!=int(waiting.size())*A) throw std::invalid_argument("evaluation shape mismatch");
         for(int i=0;i<int(waiting.size());++i) trees[waiting[i]]->submit(values.data()+2*i,policies.data()+A*i);
@@ -460,7 +461,7 @@ PYBIND11_MODULE(_native,m) {
     py::class_<Batch>(m,"Batch")
         .def(py::init<int,py::dict,int>()).def("set",&Batch::set).def("remove",&Batch::remove)
         .def("advance",&Batch::advance).def("submit",&Batch::submit).def("done",&Batch::done)
-        .def("pending_states",&Batch::pending_states).def("result",&Batch::result);
+        .def("pending_states",&Batch::pending_states).def("pending_slots",&Batch::pending_slots).def("result",&Batch::result);
     m.def("apply",[](py::array_t<int16_t,py::array::c_style> state,int action,py::object rng){Random r(rng);return packed(checked_state(state).apply(action,r));});
     m.def("fresh",[](py::object rng){Random r(rng);return packed(State::fresh(r));});
     m.def("next_round",[](py::array_t<int16_t,py::array::c_style> state,py::object rng){Random r(rng);return packed(checked_state(state).next_round(r));});
