@@ -1,0 +1,15 @@
+{
+  "wall_seconds": 128.85145224956796,
+  "cpu_seconds": 123.14328900000001,
+  "games": 4,
+  "positions": 1536,
+  "parameters": 9900,
+  "torch": "2.5.1",
+  "numpy": "2.1.3",
+  "settings": {
+    "embedding_dimensions": 16,
+    "global_state_embedding_dimensions": 32,
+    "num_heads": 2,
+    "policy_normalization": "groups"
+  }
+}

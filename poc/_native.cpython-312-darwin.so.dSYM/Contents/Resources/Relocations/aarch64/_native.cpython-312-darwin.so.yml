@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/Users/urolyi1/repos/skyjo-throughput-poc/poc/_native.cpython-312-darwin.so'
+relocations:     []
+...

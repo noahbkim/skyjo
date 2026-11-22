@@ -1,0 +1,106 @@
+         129094147 function calls (122597214 primitive calls) in 126.168 seconds
+
+   Ordered by: cumulative time
+   List reduced from 4341 to 55 due to restriction <55>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+198533/196997    0.093    0.000   53.434    0.000 {method 'send' of 'generator' objects}
+   197001    0.079    0.000   53.343    0.000 generation.py:74(_game_steps)
+   198533    0.067    0.000   53.020    0.000 player.py:53(decision_steps)
+   198533    0.101    0.000   52.949    0.000 runner.py:59(search_steps)
+   198533    0.079    0.000   52.487    0.000 mcts.py:477(mcts_steps)
+   198533    0.979    0.000   52.360    0.000 mcts.py:530(_search_tree)
+   247756    1.114    0.000   28.306    0.000 skynet.py:202(forward)
+   247756    2.147    0.000   21.998    0.000 activation.py:1134(forward)
+   196608    0.819    0.000   20.520    0.000 mcts.py:423(find_leaf)
+   247756   15.988    0.000   15.988    0.000 {built-in method torch._native_multi_head_attention}
+   195035    1.042    0.000   15.093    0.000 mcts.py:158(expand)
+   467034    0.650    0.000   12.822    0.000 mcts.py:210(select_child)
+   196608    0.834    0.000   11.014    0.000 mcts.py:432(backpropagate)
+   263332    0.691    0.000   10.769    0.000 game.py:1118(apply_action)
+    61939    5.152    0.000    9.764    0.000 policy.py:8(group_normalized_logits)
+    36/26    0.000    0.000    8.957    0.345 _ops.py:284(fallthrough)
+   165532    0.254    0.000    8.611    0.000 mcts.py:310(_realize_outcome)
+   467034    1.689    0.000    8.288    0.000 strategies.py:189(select)
+   196571    1.825    0.000    8.034    0.000 symmetry.py:28(from_state)
+   127414    0.154    0.000    6.715    0.000 mcts.py:336(select_child)
+   660533    3.145    0.000    5.512    0.000 mcts.py:142(refresh_value)
+    61939    0.065    0.000    5.505    0.000 skynet.py:481(_forward_policy)
+   681329    1.299    0.000    5.434    0.000 einops.py:230(_apply_recipe)
+    61939    0.708    0.000    5.185    0.000 skynet.py:115(forward)
+   247756    0.390    0.000    4.930    0.000 container.py:248(forward)
+    61939    0.495    0.000    4.617    0.000 batches.py:63(states_to_batch)
+  2743900    4.197    0.000    4.197    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+   619390    1.054    0.000    4.188    0.000 linear.py:124(forward)
+   467034    3.639    0.000    3.863    0.000 strategies.py:168(scores)
+   180184    0.179    0.000    3.818    0.000 game.py:726(randomize)
+   247756    0.199    0.000    3.770    0.000 einops.py:603(repeat)
+   467034    0.132    0.000    3.744    0.000 storage.py:41(__getitem__)
+   132040    0.270    0.000    3.613    0.000 mcts.py:198(create_child_node)
+  1750349    0.571    0.000    3.553    0.000 {method 'sum' of 'numpy.ndarray' objects}
+   247756    0.251    0.000    3.528    0.000 normalization.py:216(forward)
+   247756    0.332    0.000    3.157    0.000 functional.py:2879(layer_norm)
+    62281    0.090    0.000    3.104    0.000 {method 'extend' of 'list' objects}
+   117313    0.684    0.000    3.039    0.000 game.py:884(replace)
+   664580    2.355    0.000    3.033    0.000 game.py:961(actions)
+   258936    0.502    0.000    3.014    0.000 predictor.py:49(<genexpr>)
+  1750349    0.376    0.000    2.981    0.000 _methods.py:51(_sum)
+   203650    2.761    0.000    2.966    0.000 mcts.py:294(refresh_value)
+    85574    0.580    0.000    2.903    0.000 symmetry.py:23(slot_orbits)
+   619390    2.892    0.000    2.892    0.000 {built-in method torch._C._nn.linear}
+   663605    0.730    0.000    2.565    0.000 numeric.py:666(flatnonzero)
+   247756    2.540    0.000    2.540    0.000 {built-in method torch.layer_norm}
+   483461    1.238    0.000    2.371    0.000 dataclasses.py:1540(replace)
+396332/198166    1.820    0.000    2.353    0.000 numeric.py:1185(roll)
+       89    0.001    0.000    2.160    0.024 __init__.py:1(<module>)
+    38118    0.029    0.000    2.113    0.000 mcts.py:317(discover)
+  7494774    1.972    0.000    1.972    0.000 module.py:1918(__getattr__)
+   182157    1.121    0.000    1.952    0.000 game.py:239(_choose_card)
+   195035    1.185    0.000    1.866    0.000 storage.py:67(__init__)
+    85574    0.569    0.000    1.836    0.000 symmetry.py:10(_slot_signatures)
+   743268    0.208    0.000    1.804    0.000 _backends.py:92(reshape)
+
+
+         129094147 function calls (122597214 primitive calls) in 126.168 seconds
+
+   Ordered by: internal time
+   List reduced from 4341 to 35 due to restriction <35>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+   247756   15.988    0.000   15.988    0.000 {built-in method torch._native_multi_head_attention}
+    61939    5.152    0.000    9.764    0.000 policy.py:8(group_normalized_logits)
+  2743900    4.197    0.000    4.197    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+   467034    3.639    0.000    3.863    0.000 strategies.py:168(scores)
+2043986/0    3.434    0.000    0.000          module.py:1740(_call_impl)
+   660533    3.145    0.000    5.512    0.000 mcts.py:142(refresh_value)
+   619390    2.892    0.000    2.892    0.000 {built-in method torch._C._nn.linear}
+   203650    2.761    0.000    2.966    0.000 mcts.py:294(refresh_value)
+   247756    2.540    0.000    2.540    0.000 {built-in method torch.layer_norm}
+   664580    2.355    0.000    3.033    0.000 game.py:961(actions)
+   247756    2.147    0.000   21.998    0.000 activation.py:1134(forward)
+  61938/0    2.042    0.000    0.000          skynet.py:393(_forward_features)
+  7494774    1.972    0.000    1.972    0.000 module.py:1918(__getattr__)
+   196571    1.825    0.000    8.034    0.000 symmetry.py:28(from_state)
+396332/198166    1.820    0.000    2.353    0.000 numeric.py:1185(roll)
+ 681328/0    1.794    0.000    0.000          einops.py:460(reduce)
+   467034    1.689    0.000    8.288    0.000 strategies.py:189(select)
+   309695    1.668    0.000    1.668    0.000 {built-in method torch.cat}
+   743268    1.595    0.000    1.595    0.000 {method 'reshape' of 'torch._C.TensorBase' objects}
+2043986/0    1.531    0.000    0.000          module.py:1732(_wrapped_call_impl)
+   467034    1.508    0.000    1.685    0.000 storage.py:82(update_child)
+   681329    1.299    0.000    5.434    0.000 einops.py:230(_apply_recipe)
+   483461    1.238    0.000    2.371    0.000 dataclasses.py:1540(replace)
+   195035    1.185    0.000    1.866    0.000 storage.py:67(__init__)
+   182157    1.121    0.000    1.952    0.000 game.py:239(_choose_card)
+   247756    1.114    0.000   28.306    0.000 skynet.py:202(forward)
+   619390    1.054    0.000    4.188    0.000 linear.py:124(forward)
+   195035    1.042    0.000   15.093    0.000 mcts.py:158(expand)
+   247756    0.983    0.000    0.983    0.000 {method 'sum' of 'torch._C.TensorBase' objects}
+   198533    0.979    0.000   52.360    0.000 mcts.py:530(_search_tree)
+   196997    0.979    0.000    1.476    0.000 observations.py:21(get_non_spatial_state_numpy)
+   123878    0.978    0.000    0.978    0.000 {method 'all' of 'torch._C.TensorBase' objects}
+   185817    0.919    0.000    0.919    0.000 {built-in method torch.tensor}
+   185817    0.846    0.000    0.975    0.000 shape_base.py:377(stack)
+  1734292    0.836    0.000    0.836    0.000 activation.py:944(_check_arg_device)
+
+
