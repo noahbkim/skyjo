@@ -1,12 +1,15 @@
 # Skyjo CPU self-play backend and throughput experiments
 
-This is an independent project, originally developed on
-`experiment/selfplay-throughput`. Maintenance continues on `refactor/native-backend`;
-see [BACKEND.md](BACKEND.md) for checked interfaces, extension guidance and tests,
+This backend is maintained in Skyjo's `native_backend/` directory. It was developed
+in an independent repository on `experiment/selfplay-throughput` and hardened on
+`refactor/native-backend`; its original history is retained by the subtree merge.
+See [BACKEND.md](BACKEND.md) for checked interfaces, extension guidance and tests,
 and [MAINTENANCE.md](MAINTENANCE.md) for the refactor's measured results.
-`reference/` is a byte-for-byte snapshot of the current Skyjo working files,
-including uncommitted changes. The original repository and its experiment
-processes are not controlled by this project. `source-manifest.json` records
+`reference/` is a byte-for-byte snapshot of the Skyjo working files at the start
+of the throughput experiment, including the then-uncommitted changes. It is the
+versioned compatibility oracle, not a second development tree; make reference
+changes deliberately using the workflow in [BACKEND.md](BACKEND.md).
+`source-manifest.json` records
 the source revision, initial working-tree status, and 213 file hashes.
 
 The implementation generates complete games and real training arrays. It keeps
@@ -17,30 +20,38 @@ search budgets or substitute random/constant neural predictions.
 
 ## Run locally
 
-The measurements use the existing Python environment read-only. All generated
-files and build products stay here:
+From the Skyjo repository root, build and test in the backend's own environment:
 
 ```sh
-cd /Users/urolyi1/repos/skyjo/.runs/native-backend-maintenance
+cd native_backend
+uv sync --group dev --extra continuation
 export PYTHONDONTWRITEBYTECODE=1
-export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-PYTHON=/Users/urolyi1/repos/skyjo/.venv/bin/python
-export SKYJO_SOURCE=/Users/urolyi1/repos/skyjo/.runs/scaled-repair-20261115/source/src
+export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export SKYJO_SOURCE="$PWD/reference/src"
 export PYTHONPATH="$SKYJO_SOURCE"
 
-"$PYTHON" build.py
-"$PYTHON" -m pytest tests -q
-"$PYTHON" bench.py --variant reference,native,native-traced,native-all \
+uv run python build.py
+# Commit local changes (including a newly generated uv.lock) before the full suite:
+# its continuation tests exercise the launcher's clean-checkout requirement.
+uv run pytest -q
+uv run python bench.py --variant reference,native,native-traced,native-all \
   --games 16 --concurrency 16 --iterations 128 --repeats 2 \
   --output results/new-comparison.json --save-replay
 
 # Each process owns its model, trees and game streams. Use a fresh output path.
-"$PYTHON" generate.py --workers 4 --games 128 --games-per-task 32 \
+uv run python generate.py --workers 4 --games 128 --games-per-task 32 \
   --concurrency 16 --iterations 128 --output results/new-generation
 ```
 
-For a fresh environment, use Python 3.12+, install this project's dependencies
-with `uv sync`, and substitute `.venv/bin/python`. The native extension uses the
+Use Python 3.12+. An existing environment with these dependencies can also run
+the commands directly with its Python executable; the measurements reused the
+local Skyjo environment. Run the main package and backend test suites in separate
+processes: they intentionally import different Skyjo source trees. Root `pytest`
+collects only the main package's `tests/`; backend `pytest` collects this project's
+`tests/`, not the frozen reference suite. To use another reviewed Skyjo revision,
+set both `SKYJO_SOURCE` and `PYTHONPATH` to its absolute `src` path.
+
+The native extension uses the
 pybind11 headers bundled with PyTorch. macOS needs the command-line compiler and
 Accelerate; Linux needs a C++17 compiler plus CBLAS headers/library (for example,
 `libopenblas-dev`). The Linux build route is supplied but has not been measured

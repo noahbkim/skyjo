@@ -28,6 +28,10 @@ research runs, commit first and omit `--allow-dirty`. Use each entry point's
 - [Findings](docs/experiments.md#findings): current research conclusions.
 - [Search diagnostics](docs/search-diagnostics.md): reusable positions, tactical discovery,
   and paired search comparisons.
+- [Native CPU self-play](native_backend/README.md): compiled search, optional native
+  inference, correctness tests, and measured throughput. This separate project
+  includes a frozen reference; follow its build and test instructions from
+  `native_backend/`. Root `pytest` runs the main package's tests.
 
 ## Play, watch, and replay
 

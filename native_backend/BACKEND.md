@@ -5,9 +5,10 @@ training targets, models, replay and checkpointing. This backend accelerates a
 specific search contract and optionally a specific model family. Training does
 not use native gradients or a second optimizer implementation.
 
-The maintenance worktree is on `refactor/native-backend`, based on
-`7c2f3e6fc927a71f985275db82cd512ed98f4443`. The ongoing CP15 continuation remains
-pinned to that earlier revision in its original checkout. Do not rebuild or
+The maintained code lives in `native_backend/` in the main Skyjo repository,
+imported with history from `refactor/native-backend` at `331951d`. The ongoing
+CP15 continuation remains pinned to the earlier revision
+`7c2f3e6fc927a71f985275db82cd512ed98f4443` in its original checkout. Do not rebuild or
 edit a checkout used by a running experiment. Run fingerprints include the
 compiled binary, Python modules, native headers and reference contract.
 
@@ -124,6 +125,7 @@ Full differential tests and measured search comparisons remain necessary.
 Use a separate, idle checkout and the same environment as the target experiment:
 
 ```sh
+cd native_backend  # from the Skyjo repository root
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
 python build.py
 python -m pytest -q
@@ -144,6 +146,11 @@ used by the ongoing experiment, set `SKYJO_SOURCE` to its absolute `src` path.
 For standalone scripts, put the same path on `PYTHONPATH`. Tests use one Torch
 thread, and training smoke tests use one CPU worker and tiny fits. PyTorch's
 process/shared-memory facilities must be available for those integration tests.
+Run this suite in its own process from `native_backend/`; root `pytest` exercises
+the main Skyjo package separately. Do not combine the two suites in one Python
+process, because their `skyjo` imports must resolve to their respective sources.
+The continuation tests exercise the actual launcher's clean-checkout requirement;
+commit source/configuration changes and any newly generated lockfile first.
 
 Coverage includes full engine games and rare round/deck boundaries; exact tree
 visits, training policies and RNGs; two-model seat routing; inference across all
