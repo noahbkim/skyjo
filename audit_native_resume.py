@@ -24,6 +24,7 @@ from skyjo.learning.predictor import LocalPredictor
 from skyjo.search.batching import evaluate_concurrently
 from skyjo.search.runner import search_steps
 
+from poc.backend import native as native_extension
 from poc.continuation_audit import digest, write
 from poc.inference import Inference
 from poc.search import make_batch
@@ -67,7 +68,7 @@ def inputs(root: Path, previous_config: Path, source: Path):
     assert free > 2 * size + 3 * 1024**3, (free, size)
     assert torch.backends.mps.is_available()
     assert torch.ones(1, device="mps").cpu().item() == 1
-    native = Inference(model, native=True)
+    native = Inference(model, backend="native")
     cfg = ContestantConfig.from_search_settings(actual["search"])
     make_batch(1, cfg.search, cfg.iterations)
     assert cfg.iterations == 512 and cfg.temperature == 0.25
@@ -93,9 +94,7 @@ def inputs(root: Path, previous_config: Path, source: Path):
         "frozen_source_sha256": {
             str(p): digest(p) for p in sorted((source / "src").rglob("*.py"))
         },
-        "native_extension_sha256": digest(
-            Path(__file__).parent / "poc/_native.cpython-312-darwin.so"
-        ),
+        "native_extension_sha256": digest(native_extension.__file__),
         "native_model_load_seconds": native.prepare_seconds,
     }
     write(root / "preflight.json", report)
@@ -179,7 +178,7 @@ def search_audit(root: Path, historical: Path, count: int = 96):
         ("old29", historical),
     ):
         model = load_model(path)
-        eager, fast = Inference(model), Inference(model, native=True)
+        eager, fast = Inference(model), Inference(model, backend="native")
         max_error = [0.0, 0.0]
         for start in range(0, len(states), 16):
             chunk = tuple(a[start : start + 16] for a in arrays)

@@ -61,7 +61,8 @@ def launch(root: Path, pilot: Path, hours: float = 24.0, expand_faceoffs: bool =
     paths = [
         *sorted((workspace / "poc").glob("*.py")),
         *sorted((workspace / "poc").glob("*.cpp")),
-        *sorted((workspace / "poc").glob("*.hpp")),
+        *sorted((workspace / "poc").rglob("*.hpp")),
+        workspace / "poc/reference_contract.json",
         *sorted((workspace / "poc").glob("*.so")),
         workspace / "resume_native.py",
         workspace / "run_native_training.py",

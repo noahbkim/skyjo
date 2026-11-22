@@ -4,27 +4,69 @@ from dataclasses import asdict
 
 import numpy as np
 
-from . import _native
+from .backend import native
+from .compatibility import require_reference_contract
 from .state import pack
+
+# Every reference option must be accounted for. When SearchConfig grows, fail
+# with its new field names instead of silently running a different experiment.
+_NATIVE_OPTIONS = frozenset(
+    {
+        "c_puct",
+        "fpu_reduction",
+        "dirichlet_epsilon",
+        "dirichlet_alpha",
+        "merge_symmetric_actions",
+        "group_root_noise",
+        "uniform_group_priors",
+    }
+)
+_REQUIRED_OPTIONS = {
+    "root_strategy": ("puct",),
+    "interior_strategy": ("puct",),
+    "valuation": ("current_mixture",),
+    "fpu_mode": ("parent",),
+    "after_state_evaluate_all_children": (False,),
+    "boundary_samples": (1,),
+    "replicas": (1,),
+    "action_strategy": ("visits",),
+    "target_strategy": ("visits", "legacy"),
+}
+# These parameters are inactive under the required strategies above.
+_INACTIVE_OPTIONS = frozenset(
+    {
+        "gumbel_candidates",
+        "gumbel_scale",
+        "completed_q_scale",
+        "completed_q_visit_offset",
+        "completed_q_rescale",
+        "uncertainty_z",
+    }
+)
+
+
+def native_options(config):
+    values = asdict(config)
+    known = _NATIVE_OPTIONS | _REQUIRED_OPTIONS.keys() | _INACTIVE_OPTIONS
+    if values.keys() != known:
+        raise ValueError(
+            f"SearchConfig schema changed; review native support for {sorted(values.keys() ^ known)}"
+        )
+    unsupported = {
+        name: values[name]
+        for name, allowed in _REQUIRED_OPTIONS.items()
+        if values[name] not in allowed
+    }
+    if unsupported:
+        raise ValueError(
+            f"Unsupported native search settings: {unsupported}; use reference search for these experiments"
+        )
+    return {name: values[name] for name in sorted(_NATIVE_OPTIONS)}
 
 
 def make_batch(slots, config, iterations):
-    supported = (
-        config.root_strategy == "puct"
-        and config.interior_strategy == "puct"
-        and config.valuation == "current_mixture"
-        and config.fpu_mode == "parent"
-        and not config.after_state_evaluate_all_children
-        and config.boundary_samples == 1
-        and config.replicas == 1
-        and config.action_strategy == "visits"
-        and config.target_strategy in ("visits", "legacy")
-    )
-    if not supported:
-        raise ValueError(
-            "Prototype requires sampled PUCT/current-mixture, parent FPU, one boundary sample, one tree and visit policies"
-        )
-    return _native.Batch(slots, asdict(config), iterations)
+    require_reference_contract("search")
+    return native.Batch(slots, native_options(config), iterations)
 
 
 def action_policy(result, temperature):

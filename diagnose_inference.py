@@ -30,8 +30,8 @@ def diagnose(output: Path = Path("results/inference.json")):
         model = load_model(Path("inputs") / checkpoint)
         backends = {
             "eager": Inference(model),
-            "traced": Inference(model, traced=True),
-            "specialized": Inference(model, native=True),
+            "traced": Inference(model, backend="traced"),
+            "specialized": Inference(model, backend="native"),
         }
         expected = backends["eager"](*inputs)
         for name, backend in backends.items():

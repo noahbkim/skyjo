@@ -1,6 +1,8 @@
 import json
+from functools import partial
 from pathlib import Path
 
+import pytest
 from skyjo.experiments import generation, selfplay_training
 from skyjo.experiments.artifacts import RunArtifacts
 from skyjo.learning.checkpoint import decode_checkpoint
@@ -10,11 +12,16 @@ from poc.continuation_audit import digest, same, write
 from poc.training import play_games_locally
 
 
+@pytest.mark.parametrize("backend", ["native", "torch"])
 def test_native_actor_feeds_frozen_learner_and_continues_optimizer_and_replay(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, backend
 ):
     """Two tiny real fits catch actor/target/pool/continuation wiring failures."""
-    monkeypatch.setattr(generation, "play_games_locally", play_games_locally)
+    monkeypatch.setattr(
+        generation,
+        "play_games_locally",
+        partial(play_games_locally, inference_backend=backend),
+    )
     monkeypatch.setattr(RunArtifacts, "save_replay", RunArtifacts.save_replay)
     repo = Path(selfplay_training.__file__).resolve().parents[3]
     config = {
@@ -68,7 +75,19 @@ def test_native_actor_feeds_frozen_learner_and_continues_optimizer_and_replay(
                     "replay_array_sha256": {p.name: digest(p) for p in arrays},
                 },
             )
-            result = run_native_training.launch(path, tmp_path / name, audit)
+            original_actor, original_save = (
+                generation.play_games_locally,
+                RunArtifacts.save_replay,
+            )
+            result = run_native_training.launch(
+                path, tmp_path / name, audit, inference_backend=backend
+            )
+            assert generation.play_games_locally is original_actor
+            assert RunArtifacts.save_replay is original_save
+            assert (
+                json.loads((audit / "backend-selection.json").read_text())["inference"]
+                == backend
+            )
             assert json.loads((audit / "restore-verification.json").read_text())[
                 "passed"
             ]

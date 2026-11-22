@@ -84,7 +84,7 @@ def benchmark(
     for checkpoint in ("checkpoint.pth", "rich-checkpoint.pth"):
         model = load_model(Path("inputs") / checkpoint)
         reference = LocalPredictor(model, 512, fixed_eval_mode=True)
-        native = Inference(model, native=True)
+        native = Inference(model, backend="native")
         reference.evaluate(states[:batch_size])
         for budget in (32, 128, 512):
             for repeat in range(repeats):

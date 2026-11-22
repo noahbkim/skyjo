@@ -1,6 +1,7 @@
-"""Eager and frozen-graph inference for the *same* checkpoint and observations."""
+"""Explicit inference backends sharing current-player value/policy arrays."""
 
 import time
+from enum import Enum
 
 import numpy as np
 import torch
@@ -18,45 +19,35 @@ class Core(torch.nn.Module):
         return output.value, torch.softmax(output.policy_logits, -1)
 
 
+class InferenceBackend(str, Enum):
+    TORCH = "torch"
+    NATIVE = "native"
+    TRACED = "traced"
+
+
 class Inference:
-    def __init__(self, model, *, traced=False, native=False):
+    """CPU evaluator; native weights are an immutable snapshot of this model.
+
+    `torch` accepts new model architectures without native-kernel changes.
+    `native` requires a reviewed export contract and verifies the first real
+    observation batch against PyTorch. No backend silently falls back to another.
+    `traced` is retained as an explicit benchmark ablation.
+    """
+
+    def __init__(self, model, *, backend: str = "torch"):
+        self.backend = InferenceBackend(backend)
         self.core = Core(model.eval()).eval()
         self.seconds = 0.0
         self.calls = 0
         self.positions = 0
-        self.prepare_seconds = 0.0
         self.native = None
-        if native:
-            from skyjo.learning.skynet import (
-                EquivariantSkyNet,
-                RichBoardEquivariantSkyNet,
-                RichEquivariantSkyNet,
-            )
+        self.verification = None
+        start = time.perf_counter()
+        if self.backend == InferenceBackend.NATIVE:
+            from .model_export import export_model
 
-            from . import _native
-
-            if type(model) not in (
-                EquivariantSkyNet,
-                RichEquivariantSkyNet,
-                RichBoardEquivariantSkyNet,
-            ):
-                raise ValueError("Unsupported model for specialized native inference")
-            start = time.perf_counter()
-            self.native = _native.Model(
-                {
-                    name: t.detach().contiguous().numpy()
-                    for name, t in model.state_dict().items()
-                },
-                model.embedding_dimensions,
-                model.global_state_embedding_dimensions,
-                model.num_heads,
-                isinstance(model, RichEquivariantSkyNet),
-                isinstance(model, RichBoardEquivariantSkyNet),
-                model.policy_normalization == "groups",
-            )
-            self.prepare_seconds = time.perf_counter() - start
-        if traced:
-            start = time.perf_counter()
+            self.native = export_model(model)
+        elif self.backend == InferenceBackend.TRACED:
             example = (
                 torch.zeros(2, 2, 3, 4, 17),
                 torch.zeros(2, 69),
@@ -68,20 +59,37 @@ class Inference:
                 )
                 for _ in range(4):
                     self.core(*example)
-            self.prepare_seconds = time.perf_counter() - start
+        self.prepare_seconds = time.perf_counter() - start
+
+    def _torch(self, arrays):
+        values, policies = self.core(*(torch.from_numpy(x) for x in arrays))
+        return values.numpy(), policies.numpy()
 
     @torch.inference_mode()
     def __call__(self, spatial, nonspatial, masks):
         start = time.perf_counter()
-        if self.native is not None:
-            values, policies = self.native.evaluate(spatial, nonspatial, masks)
+        arrays = spatial, nonspatial, masks
+        if self.native is None:
+            values, policies = self._torch(arrays)
         else:
-            values, policies = self.core(
-                torch.from_numpy(spatial),
-                torch.from_numpy(nonspatial),
-                torch.from_numpy(masks),
-            )
-            values, policies = values.numpy(), policies.numpy()
+            values, policies = self.native.evaluate(*arrays)
+            if self.verification is None and len(spatial):
+                check_start = time.perf_counter()
+                expected = self._torch(arrays)
+                for name, actual, reference in zip(
+                    ("value", "policy"), (values, policies), expected, strict=True
+                ):
+                    if not np.allclose(actual, reference, atol=2e-6, rtol=2e-5):
+                        raise ValueError(
+                            f"Native {name} verification failed; choose backend='torch' "
+                            "and review the export before generating games"
+                        )
+                self.verification = {
+                    "positions": len(spatial),
+                    "max_value_error": float(np.max(np.abs(values - expected[0]))),
+                    "max_policy_error": float(np.max(np.abs(policies - expected[1]))),
+                    "seconds": time.perf_counter() - check_start,
+                }
         self.seconds += time.perf_counter() - start
         self.calls += 1
         self.positions += len(spatial)
@@ -93,7 +101,7 @@ class ReferenceInference(LocalPredictor):
 
     def __init__(self, model, traced):
         super().__init__(model, 512, fixed_eval_mode=True)
-        self.inference = Inference(model, traced=traced)
+        self.inference = Inference(model, backend="traced" if traced else "torch")
 
     def evaluate(self, states):
         from skyjo.learning.batches import states_to_batch

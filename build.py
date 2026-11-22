@@ -1,5 +1,5 @@
-"""Status: experimental. Purpose: Build the standalone native CPU extension.
-Promote when: the prototype's measured gains warrant a maintained backend.
+"""Status: manual. Purpose: Build the standalone native CPU extension.
+Promote when: wheel distribution is needed across CPU environments.
 """
 
 import os
@@ -8,8 +8,11 @@ import sys
 import sysconfig
 from pathlib import Path
 
+import numpy as np
 import torch
 import typer
+
+from poc.build_info import source_digest
 
 
 def build(debug: bool = False) -> None:
@@ -25,6 +28,7 @@ def build(debug: bool = False) -> None:
         "-ffp-contract=off",
         "-Wall",
         "-Wextra",
+        '-DSKYJO_SOURCE_DIGEST="' + source_digest() + '"',
     ]
     if sys.platform == "darwin":
         command += ["-undefined", "dynamic_lookup"]
@@ -35,6 +39,7 @@ def build(debug: bool = False) -> None:
     command += [
         "-I" + sysconfig.get_path("include"),
         "-I" + str(Path(torch.__file__).parent / "include"),
+        "-I" + np.get_include(),
         str(root / "poc/native.cpp"),
         "-o",
         str(temporary),

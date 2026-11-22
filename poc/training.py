@@ -2,12 +2,14 @@
 
 import logging
 import time
+from contextlib import contextmanager
+from functools import partial
 
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.learning import models
 
 from .generation import generate
-from .inference import Inference
+from .inference import Inference, InferenceBackend
 
 
 def play_games_locally(
@@ -23,6 +25,8 @@ def play_games_locally(
     fast_search_iterations=0,
     full_search_probability=1.0,
     concurrent_games=1,
+    *,
+    inference_backend="native",
 ):
     """Match the existing worker contract, including global game identities."""
     if (
@@ -41,7 +45,7 @@ def play_games_locally(
         auxiliary_objectives=auxiliary_objectives,
     )
     model.load_state_dict(model_state_dict, strict=True)
-    inference = Inference(model, native=True)
+    inference = Inference(model, backend=inference_backend)
     started = time.perf_counter()
     generated, timings = generate(
         inference,
@@ -55,7 +59,8 @@ def play_games_locally(
     )
     positions = sum(len(r.history) - 1 for g in generated for r in g.result.rounds)
     logging.getLogger(__name__).info(
-        "[NATIVE] first_game=%s games=%s positions=%s seconds=%.3f inference=%.3f core=%.3f",
+        "[NATIVE] inference_backend=%s first_game=%s games=%s positions=%s seconds=%.3f inference=%.3f core=%.3f",
+        inference.backend.value,
         first_game_index,
         len(generated),
         positions,
@@ -66,8 +71,21 @@ def play_games_locally(
     return generated
 
 
-def install():
-    """The pool pickles this module's worker; child processes import it normally."""
+@contextmanager
+def native_actors(inference_backend="native"):
+    """Scope the frozen runner adapter to one launch, including failed launches.
+
+    The pool pickles a top-level worker plus an explicit backend argument;
+    spawned processes never depend on inheriting a parent's patched globals.
+    """
     from skyjo.experiments import generation
 
-    generation.play_games_locally = play_games_locally
+    backend = InferenceBackend(inference_backend).value
+    original = generation.play_games_locally
+    generation.play_games_locally = partial(
+        play_games_locally, inference_backend=backend
+    )
+    try:
+        yield
+    finally:
+        generation.play_games_locally = original

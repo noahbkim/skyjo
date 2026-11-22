@@ -13,21 +13,21 @@ from skyjo.simulation.jobs import derive_game_seed
 
 from .continuation_audit import digest
 from .evaluation_reference import EvaluationConfig, MatchResult
-from .inference import Inference
+from .inference import Inference, InferenceBackend
 from .matches import play_jobs
 
 _inferences = None
 _settings = None
 
 
-def initialize(settings):
+def initialize(settings, inference_backend="native"):
     global _inferences, _settings
     torch.set_num_threads(settings.threads)
     if torch.get_num_interop_threads() != 1:
         torch.set_num_interop_threads(1)
     _settings = settings
     _inferences = {
-        role: Inference(load_model(Path(config.checkpoint)), native=True)
+        role: Inference(load_model(Path(config.checkpoint)), backend=inference_backend)
         for role, config in (
             ("control", settings.control),
             ("variant", settings.variant),
@@ -46,7 +46,10 @@ def worker(jobs):
     )
 
 
-def evaluate_checkpoints(settings: EvaluationConfig, *, on_game=None):
+def evaluate_checkpoints(
+    settings: EvaluationConfig, *, on_game=None, inference_backend="native"
+):
+    inference_backend = InferenceBackend(inference_backend).value
     configs = (settings.control, settings.variant)
     dictionaries = [dataclasses.asdict(c) for c in configs]
     for d in dictionaries:
@@ -85,13 +88,14 @@ def evaluate_checkpoints(settings: EvaluationConfig, *, on_game=None):
                 game.update(
                     checkpoints=identities,
                     boundary_value_checkpoints={"control": None, "variant": None},
+                    inference_backend=inference_backend,
                 )
                 records.append(game)
                 if on_game is not None:
                     on_game(game)
 
         if settings.workers == 1:
-            initialize(settings)
+            initialize(settings, inference_backend)
             for task in tasks:
                 collect(worker(task))
         else:
@@ -99,7 +103,7 @@ def evaluate_checkpoints(settings: EvaluationConfig, *, on_game=None):
                 max_workers=effective_workers,
                 mp_context=multiprocessing.get_context("spawn"),
                 initializer=initialize,
-                initargs=(settings,),
+                initargs=(settings, inference_backend),
             ) as pool:
                 for completed in pool.map(worker, tasks):
                     collect(completed)

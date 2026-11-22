@@ -1,6 +1,9 @@
-# Skyjo CPU self-play throughput proof of concept
+# Skyjo CPU self-play backend and throughput experiments
 
-This is an independent project on branch `experiment/selfplay-throughput`.
+This is an independent project, originally developed on
+`experiment/selfplay-throughput`. Maintenance continues on `refactor/native-backend`;
+see [BACKEND.md](BACKEND.md) for checked interfaces, extension guidance and tests,
+and [MAINTENANCE.md](MAINTENANCE.md) for the refactor's measured results.
 `reference/` is a byte-for-byte snapshot of the current Skyjo working files,
 including uncommitted changes. The original repository and its experiment
 processes are not controlled by this project. `source-manifest.json` records
@@ -18,10 +21,12 @@ The measurements use the existing Python environment read-only. All generated
 files and build products stay here:
 
 ```sh
-cd /Users/urolyi1/repos/skyjo-throughput-poc
+cd /Users/urolyi1/repos/skyjo/.runs/native-backend-maintenance
 export PYTHONDONTWRITEBYTECODE=1
 export VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-PYTHON=../skyjo/.venv/bin/python
+PYTHON=/Users/urolyi1/repos/skyjo/.venv/bin/python
+export SKYJO_SOURCE=/Users/urolyi1/repos/skyjo/.runs/scaled-repair-20261115/source/src
+export PYTHONPATH="$SKYJO_SOURCE"
 
 "$PYTHON" build.py
 "$PYTHON" -m pytest tests -q
@@ -68,7 +73,7 @@ equivariant architecture classes with actual one-hot engine observations.
 
 ## Implementation
 
-`poc/native.cpp` stores a state as 92 small integers instead of padded one-hot
+`poc/native/state.hpp` stores a state as 92 small integers instead of padded one-hot
 NumPy arrays. Its stable node arena keeps action statistics and chance outcomes
 in indexed storage. Ordinary chance outcomes are keyed by their sampled card,
 which uniquely determines the successor at that node. Selection, transitions,
@@ -80,7 +85,7 @@ Deck recycling triggers the same symmetry retry with RNG restoration.
 tree and no virtual loss. Slots refill as games finish. The existing recorder
 still handles actual gameplay and histories; the compiled engine handles the
 many simulated transitions inside search. Evaluation requests cross into Python
-once per batch. `poc/model.hpp` evaluates the same attention, layer norms,
+once per batch. `poc/native/model.hpp` evaluates the same attention, layer norms,
 feed-forward layers and policy/value heads with BLAS and small native kernels.
 Training remains ordinary PyTorch.
 
@@ -145,9 +150,10 @@ Mctx or a reproduction of published AlphaZero/MuZero throughput.
 
 ## Integration boundary
 
-The validated native search can be integrated separately from the optional
-specialized evaluator. A maintained integration would need packaging/CI on the
-target CPU platforms and an explicit backend option. The specialized evaluator
-also needs an export/version contract and training-quality validation before
-replacing inference in ongoing experiments. No production integration, training
-restart, PR, push or merge was performed here.
+Compiled search and specialized inference are independent choices. The backend
+now has explicit inference selection, checked model/search compatibility,
+stale-build detection and differential/integration tests. The earlier revision
+is already running the audited CP15 continuation described in
+[CONTINUATION.md](CONTINUATION.md); this maintenance work does not change that run
+or the original Skyjo source. Model-strength conclusions and Linux/cloud
+validation remain separate from throughput/correctness evidence.

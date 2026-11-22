@@ -1,4 +1,8 @@
+from dataclasses import replace
+from pathlib import Path
+
 import numpy as np
+import pytest
 from skyjo.experiments.contestants import ContestantConfig, PreparedContestant
 from skyjo.search.configuration import SearchConfig
 from skyjo.search.evaluator import Prediction
@@ -62,3 +66,39 @@ def test_batched_faceoffs_preserve_per_seat_models_rngs_and_refilled_slots():
             concurrency=concurrency,
         )
         assert actual == expected
+
+
+@pytest.mark.parametrize("backend", ["native", "torch"])
+def test_real_checkpoint_faceoffs_preserve_records_across_spawned_workers(backend):
+    from skyjo.learning.checkpoint import capture_rng_state
+
+    from poc.continuation_audit import same
+    from poc.evaluation import evaluate_checkpoints
+    from poc.evaluation_reference import EvaluationConfig
+
+    inputs = Path(__file__).resolve().parents[1] / "inputs"
+    config = EvaluationConfig(
+        control=ContestantConfig(
+            checkpoint=str(inputs / "checkpoint.pth"), iterations=2
+        ),
+        variant=ContestantConfig(
+            checkpoint=str(inputs / "rich-checkpoint.pth"), iterations=2
+        ),
+        seed_count=1,
+        seed=17,
+        workers=1,
+        threads=1,
+    )
+    before = capture_rng_state()
+    serial = evaluate_checkpoints(config, inference_backend=backend)
+    # Request the pool path; this tiny two-game task needs only one actual worker.
+    spawned = evaluate_checkpoints(
+        replace(config, workers=2), inference_backend=backend
+    )
+    assert spawned.games == serial.games
+    assert same(capture_rng_state(), before)
+    assert [g["seats"] for g in serial.games] == [
+        ["control", "variant"],
+        ["variant", "control"],
+    ]
+    assert {g["inference_backend"] for g in serial.games} == {backend}

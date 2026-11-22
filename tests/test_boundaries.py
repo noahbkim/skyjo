@@ -100,5 +100,5 @@ def test_no_progress_penalties_and_final_reveals_match():
 
 
 def test_unsupported_search_is_explicitly_rejected():
-    with pytest.raises(ValueError, match="Prototype requires"):
+    with pytest.raises(ValueError, match="after_state_evaluate_all_children"):
         make_batch(1, SearchConfig(after_state_evaluate_all_children=True), 32)

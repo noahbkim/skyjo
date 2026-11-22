@@ -1,0 +1,26 @@
+{
+  "baseline": {
+    "games": 8,
+    "positions": 2918,
+    "generation_seconds": 29.611829082947224,
+    "generation_positions_per_second": 98.5417007448692,
+    "end_to_end_seconds": 30.003358459100127,
+    "peak_rss_mib": 226.0625
+  },
+  "maintained": {
+    "games": 8,
+    "positions": 2918,
+    "generation_seconds": 30.398410584311932,
+    "generation_positions_per_second": 95.99186088715858,
+    "end_to_end_seconds": 30.801845542155206,
+    "peak_rss_mib": 281.359375
+  },
+  "generation_time_increase_percent": 2.6563083933835108,
+  "replay_equal": true,
+  "order": [
+    "baseline",
+    "maintained",
+    "maintained",
+    "baseline"
+  ]
+}

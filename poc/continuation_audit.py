@@ -3,6 +3,7 @@
 import hashlib
 import json
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -81,7 +82,8 @@ def verify_restore(parent, initial, source_replay, child_replay, expected_hashes
     }
 
 
-def install_restore_gate(config, output):
+@contextmanager
+def restore_gate(config, output, *, inference_backend="native"):
     """Verify persisted initial artifacts and disk space before generation starts."""
     from skyjo.experiments.artifacts import RunArtifacts
 
@@ -111,9 +113,13 @@ def install_restore_gate(config, output):
                 run=str(run),
                 parent_checkpoint=str(parent_path),
                 inherited_progress=parent["progress"],
-                backend="native search and native float32 inference; frozen learner",
+                backend=f"native search and {inference_backend} inference; frozen learner",
             )
             write(output / "restore-verification.json", report)
         return result
 
     RunArtifacts.save_replay = checked_save
+    try:
+        yield
+    finally:
+        RunArtifacts.save_replay = original_save

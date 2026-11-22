@@ -93,7 +93,12 @@ def run_once(
     c = config()
     if variant.startswith("native"):
         inference = Inference(
-            model, traced=variant == "native-traced", native=variant == "native-all"
+            model,
+            backend={
+                "native": "torch",
+                "native-traced": "traced",
+                "native-all": "native",
+            }[variant],
         )
         predictor = None
     elif variant == "reference":
@@ -181,6 +186,8 @@ def run_once(
     )
     if inference:
         report.update(
+            inference_backend=inference.backend.value,
+            inference_verification=inference.verification,
             inference_seconds=inference.seconds,
             evaluation_batches=inference.calls,
             evaluated_states=inference.positions,
