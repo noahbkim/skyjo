@@ -24,9 +24,12 @@ def generate(
     temperature=0.25,
     seed=20261122,
     first_index=0,
+    start_states=None,
 ):
     if games < 1 or concurrency < 1:
         raise ValueError("games and concurrency must be positive")
+    if start_states is not None and len(start_states) != games:
+        raise ValueError("start_states must contain one active state per game")
     concurrency = min(concurrency, games)
     batch = make_batch(concurrency, config, iterations)
     slots = {}
@@ -45,7 +48,12 @@ def generate(
         game_seed = derive_game_seed(seed, index)
         streams = GameRandomStreams.from_seed(game_seed)
         game = play.game_steps(
-            2, environment_rng=streams.environment, action_rng=streams.actions
+            2,
+            start_state=None
+            if start_states is None
+            else start_states[index - first_index],
+            environment_rng=streams.environment,
+            action_rng=streams.actions,
         )
         state = next(game)
         slots[slot] = (game, index, game_seed, streams)
