@@ -84,6 +84,9 @@ def fit(output: Path) -> dict:
                 for g in active.optimizer.param_groups
             )
             saved_config = copy.deepcopy(configuration)
+            saved_config["execution"].update(
+                device="cpu", workers=1, threads_per_worker=1
+            )
             saved_config["training"]["learn_rate"] = settings["learning_rate"]
             saved_config["training"]["learn_rate_final"] = settings["learning_rate"]
             saved_config["branch_probe"] = {
@@ -91,6 +94,8 @@ def fit(output: Path) -> dict:
                 "arm": arm,
                 "replicate": replicate,
                 "fixed_data": True,
+                "batch_seed": pair_seed,
+                "batch_indices_sha256": index_hash,
             }
             torch.manual_seed(pair_seed)
             measurements, saved_predictions = [], {}
