@@ -83,6 +83,15 @@ def fit(output: Path) -> dict:
                 g["lr"] == settings["learning_rate"]
                 for g in active.optimizer.param_groups
             )
+            saved_config = copy.deepcopy(configuration)
+            saved_config["training"]["learn_rate"] = settings["learning_rate"]
+            saved_config["training"]["learn_rate_final"] = settings["learning_rate"]
+            saved_config["branch_probe"] = {
+                "protocol": str(output / "protocol.json"),
+                "arm": arm,
+                "replicate": replicate,
+                "fixed_data": True,
+            }
             torch.manual_seed(pair_seed)
             measurements, saved_predictions = [], {}
             last_losses = None
@@ -118,6 +127,27 @@ def fit(output: Path) -> dict:
                         ),
                         flush=True,
                     )
+                if step in (settings["primary_step"], final_step):
+                    destination = (
+                        prefix.with_suffix(".pth")
+                        if step == final_step
+                        else prefix.with_name(f"{prefix.name}-step{step:03d}.pth")
+                    )
+                    checkpoint.save_checkpoint(
+                        destination,
+                        model=active.model,
+                        optimizer=active.optimizer,
+                        configuration=saved_config,
+                        progress=replace(
+                            progress,
+                            optimizer_steps=progress.optimizer_steps + step,
+                            sampled_positions=progress.sampled_positions
+                            + step * settings["batch_size"],
+                            trained_positions=progress.trained_positions
+                            + step * settings["batch_size"],
+                        ),
+                        sampling_rng=active.sampling_rng,
+                    )
                 if step == final_step:
                     break
                 _, last_losses = train.train_step(
@@ -127,30 +157,6 @@ def fit(output: Path) -> dict:
                     active.optimizer,
                 )
             np.savez_compressed(prefix.with_suffix(".npz"), **saved_predictions)
-            saved_config = copy.deepcopy(configuration)
-            saved_config["training"]["learn_rate"] = settings["learning_rate"]
-            saved_config["training"]["learn_rate_final"] = settings["learning_rate"]
-            saved_config["branch_probe"] = {
-                "protocol": str(output / "protocol.json"),
-                "arm": arm,
-                "replicate": replicate,
-                "fixed_data": True,
-            }
-            checkpoint.save_checkpoint(
-                prefix.with_suffix(".pth"),
-                model=active.model,
-                optimizer=active.optimizer,
-                configuration=saved_config,
-                progress=replace(
-                    progress,
-                    optimizer_steps=progress.optimizer_steps + final_step,
-                    sampled_positions=progress.sampled_positions
-                    + final_step * settings["batch_size"],
-                    trained_positions=progress.trained_positions
-                    + final_step * settings["batch_size"],
-                ),
-                sampling_rng=active.sampling_rng,
-            )
             write_json(
                 prefix.with_suffix(".json"),
                 {
