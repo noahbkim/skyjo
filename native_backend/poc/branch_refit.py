@@ -84,7 +84,7 @@ def fit(output: Path) -> dict:
                 for g in active.optimizer.param_groups
             )
             saved_config = copy.deepcopy(configuration)
-            saved_config["execution"].update(
+            saved_config.setdefault("execution", {}).update(
                 device="cpu", workers=1, threads_per_worker=1
             )
             saved_config["training"]["learn_rate"] = settings["learning_rate"]
