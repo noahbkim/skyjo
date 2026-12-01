@@ -15,9 +15,13 @@ SETTINGS = {
 }
 
 
-def make_learner(seed=4, rate=0.001):
+def make_learner(seed=4, rate=0.001, value_initialization="random"):
     return learner.Learner.create(
-        SETTINGS, players=2, device="cpu", seed=seed, learn_rate=rate
+        SETTINGS | {"value_initialization": value_initialization},
+        players=2,
+        device="cpu",
+        seed=seed,
+        learn_rate=rate,
     )
 
 
@@ -55,6 +59,7 @@ def test_continuation_preserves_moments_sampler_and_overrides_only_settings(tmp_
         "optimizer": {"type": "adam"},
         "run_id": "parent",
     }
+    configuration["model"].pop("value_initialization")  # Historical checkpoint.
     path = checkpoint.save_checkpoint(
         tmp_path / "parent.pth",
         model=parent.model,
@@ -64,13 +69,15 @@ def test_continuation_preserves_moments_sampler_and_overrides_only_settings(tmp_
         sampling_rng=parent.sampling_rng,
         continuation_state={"generated_positions": 4, "next_game_index": 1},
     )
-    source = continuation.load(path, configuration)
+    child_configuration = copy.deepcopy(configuration)
+    child_configuration["model"]["value_initialization"] = "neutral"
+    source = continuation.load(path, child_configuration)
     assert source.provenance["run_id"] == "parent"
     assert source.next_game(replay) == 1
     assert source.generated_positions == 4
     inherited_optimizer = copy.deepcopy(parent.optimizer.state_dict())
 
-    child = make_learner(seed=99, rate=0.01)
+    child = make_learner(seed=99, rate=0.01, value_initialization="neutral")
     source.restore(child.model, child.optimizer, sampling_rng=child.sampling_rng)
     assert child.optimizer.param_groups[0]["lr"] == 0.01
     for index, state in child.optimizer.state_dict()["state"].items():

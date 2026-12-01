@@ -11,6 +11,7 @@ import math
 import pathlib
 import time
 import typing
+from functools import partial
 
 import numpy as np
 import torch
@@ -56,14 +57,34 @@ def add_generated_games_to_buffer(
     run_seed=0,
 ) -> list[game_stats.GameStats]:
     """Convert observed full-game results in global game order."""
-    ordered_games = sorted(
+    return prepare_iteration(
         generated_games,
-        key=lambda game: game.global_game_index,
-    )
-    progress_interval = max(1, math.ceil(len(ordered_games) / 10))
+        training_data_buffer,
+        log_progress=log_progress,
+        auxiliary_objectives=auxiliary_objectives,
+        auxiliary_targets=auxiliary_targets,
+        run_seed=run_seed,
+    ).games
+
+
+def prepare_iteration(
+    generated: typing.Iterable[GeneratedGame],
+    training_data_buffer: buffer.ReplayBuffer,
+    *,
+    record_games: typing.Callable[[list[game_stats.GameStats]], dict] | None = None,
+    log_progress: bool = True,
+    auxiliary_objectives=None,
+    auxiliary_targets=None,
+    run_seed=0,
+) -> experiment_training.PreparedGames:
     started_at = time.perf_counter()
+    ordered_games = sorted(generated, key=lambda game: game.global_game_index)
+    games = [game_stats.analyze_game(game.result) for game in ordered_games]
+    generation_metrics = record_games(games) if record_games is not None else {}
+    before = (training_data_buffer.game_count, len(training_data_buffer))
+    retained_games = 0
+    progress_interval = max(1, math.ceil(len(ordered_games) / 10))
     converted_positions = 0
-    game_stats_list = []
     for completed_games, generated_game in enumerate(ordered_games, start=1):
         options = {}
         target_seed = -1
@@ -81,6 +102,7 @@ def add_generated_games_to_buffer(
             )
         batch = targets.build_training_batch(generated_game.result, **options)
         if len(batch):
+            retained_games += 1
             training_data_buffer.append(
                 batch,
                 buffer.GameProvenance(
@@ -89,7 +111,6 @@ def add_generated_games_to_buffer(
                     target_seed,
                 ),
             )
-        game_stats_list.append(game_stats.analyze_game(generated_game.result))
         converted_positions += len(batch.spatial_inputs)
         if log_progress and (
             completed_games % progress_interval == 0
@@ -105,29 +126,14 @@ def add_generated_games_to_buffer(
                 elapsed_seconds,
                 converted_positions / elapsed_seconds,
             )
-    return game_stats_list
-
-
-def prepare_iteration(
-    generated: list[GeneratedGame], replay: buffer.ReplayBuffer, **target_settings
-) -> experiment_training.PreparedGames:
-    started = time.perf_counter()
-    before = (replay.game_count, len(replay))
-    before_count = replay.count
-    ordered = sorted(generated, key=lambda game: game.global_game_index)
-    games = add_generated_games_to_buffer(
-        ordered, replay, log_progress=True, **target_settings
-    )
     return experiment_training.PreparedGames(
         games,
-        [(g.global_game_index, g.play_seed) for g in ordered],
+        [(g.global_game_index, g.play_seed) for g in ordered_games],
         before,
-        time.perf_counter() - started,
-        training_positions=replay.count - before_count,
-        training_games=sum(
-            any(e.trainable for r in g.result.rounds for e in r.history[:-1])
-            for g in ordered
-        ),
+        time.perf_counter() - started_at,
+        training_positions=converted_positions,
+        training_games=retained_games,
+        generation_metrics=generation_metrics,
     )
 
 
@@ -150,6 +156,13 @@ def train_self_play(
     torch_threads_per_worker = settings.execution.threads_per_worker
     games_per_task = settings.generation.games_per_task
     initial_training_dataset_path = settings.initial_dataset
+    replay_path = (checkpoints_dir.parent / "data" / "replay").resolve()
+    if initial_training_dataset_path is not None:
+        source = initial_training_dataset_path.resolve()
+        if source.is_relative_to(replay_path) or replay_path.is_relative_to(source):
+            raise ValueError(
+                "Initial replay and output replay directories must be separate"
+            )
     observations = settings.observations
     auxiliary_targets, auxiliary_objectives = (
         dataclasses.asdict(settings.auxiliary_targets),
@@ -187,7 +200,7 @@ def train_self_play(
     recording = experiment_training.RecipeRecording(recorder)
     artifacts = RunArtifacts(
         recorder,
-        checkpoints_dir.parent / "data" / "replay",
+        replay_path,
         initial_dataset=initial_training_dataset_path,
         dataset_id=training_data_buffer.dataset_id,
     )
@@ -199,6 +212,22 @@ def train_self_play(
         role="initial",
     )
     state = dataclasses.replace(state, snapshot=initial)
+    phase_totals = {}
+    if "replay_prefit" in run_configuration:
+        prefit = run_configuration["replay_prefit"]
+        phase_totals["time/prefit_seconds"] = prefit["seconds"]
+        if "gradient_scales" in prefit:
+            recording.event(
+                "gradient_scales",
+                state,
+                metrics=prefit["gradient_scales"],
+                context={
+                    "batch": "first_actual_training_batch",
+                    "scope": "shared_network",
+                    "phase": "replay_prefit",
+                },
+            )
+        recording.event("replay_prefit_completed", state, context=prefit)
     if "bootstrap" in run_configuration:
         recording.event(
             "bootstrap_started", state, context=run_configuration["bootstrap"]
@@ -254,7 +283,6 @@ def train_self_play(
         "auxiliary_targets": run_configuration["auxiliary_targets"],
         "selfplay": dataclasses.asdict(settings.generation),
     }
-    phase_totals = {}
     final_saved = False
     with contextlib.ExitStack() as resources:
         if budget.stop_reason(0) is None:
@@ -283,6 +311,8 @@ def train_self_play(
 
             generation = state.snapshot
             started = time.perf_counter()
+            if recorder:
+                recorder.activity(f"CP{iteration} self-play started")
             generated = generate_iteration(
                 pool,
                 total_games=settings.generation.games_per_iteration,
@@ -296,16 +326,19 @@ def train_self_play(
                     },
                 },
                 progress_interval_seconds=observations.progress_interval_seconds,
+                activity=recorder.activity if recorder else None,
             )
             timings["generation"] = time.perf_counter() - started
 
             prepared = prepare_iteration(
                 generated,
                 training_data_buffer,
+                record_games=partial(recording.generation, state, iteration),
                 auxiliary_objectives=auxiliary_objectives,
                 auxiliary_targets=auxiliary_targets,
                 run_seed=run_seed,
             )
+            del generated  # Replay now owns the training data; release raw histories.
             timings["target"] = prepared.seconds
             state = state.generated(
                 games=len(prepared.games), positions=prepared.positions
@@ -322,6 +355,10 @@ def train_self_play(
                 )
             timings["replay_save"] = time.perf_counter() - started
 
+            if recorder:
+                recorder.activity(
+                    f"CP{iteration} fitting | {prepared.training_positions:,} fresh positions | {len(training_data_buffer):,} in replay"
+                )
             trained = train.train_iteration(
                 learner,
                 training_data_buffer,
@@ -341,6 +378,13 @@ def train_self_play(
                 batch_size=training_config.batch_size,
             )
 
+            recording.training(
+                state,
+                trained,
+                new_positions=prepared.training_positions,
+                replay_positions=len(training_data_buffer),
+                replay_artifact=artifacts.replay_artifact,
+            )
             if trained.gradient_scales:
                 state = dataclasses.replace(state, diagnostic_done=True)
 
@@ -387,6 +431,7 @@ def train_self_play(
             is_final = budget.stop_reason(iteration - initial_iteration) is not None
             if observations.concepts_due(iteration, iteration if is_final else -1):
                 concepts = evaluate_concepts()
+                recording.concepts(state, concepts)
                 last_concepts = iteration
             timings["validation"] = time.perf_counter() - started
             started = time.perf_counter()
@@ -407,15 +452,6 @@ def train_self_play(
             recording.save_rounds(state, prepared, generation)
             timings["round_save"] = time.perf_counter() - started
 
-            recording.training(
-                state,
-                trained,
-                new_positions=prepared.training_positions,
-                replay_positions=len(training_data_buffer),
-                replay_artifact=artifacts.replay_artifact,
-            )
-            if concepts is not None:
-                recording.concepts(state, concepts)
             timings["iteration"] = time.perf_counter() - iteration_started
             for phase, seconds in timings.items():
                 phase_totals[f"time/{phase}_seconds"] = (
@@ -481,6 +517,7 @@ def launch(
     *,
     repository: pathlib.Path,
     allow_dirty: bool = False,
+    activity_path: pathlib.Path | None = None,
 ) -> TrainingRunResult:
     """Start one independent fresh or checkpoint-initialized recorded run."""
     invocation_started = time.perf_counter()
@@ -522,6 +559,7 @@ def launch(
         input_bytes=input_bytes,
         configuration=resolved,
         entrypoint="distributed_main.py:launch",
+        activity_path=activity_path,
         invocation=[
             "--config",
             str(config),

@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import weakref
 from pathlib import Path
 
 import pytest
@@ -153,14 +154,35 @@ def test_real_smoke_cli_and_saved_config_rerun(tmp_path):
         iteration_metrics = next(
             e["metrics"] for e in trace if e["kind"] == "iteration_completed"
         )
+        generated = next(e for e in trace if e["kind"] == "generation_completed")
+        assert generated["context"]["generation_iteration"] == 1
+        assert generated["progress"]["generated_games"] == 2
+        assert generated["progress"]["optimizer_steps"] == 0
+        assert generated["sequence"] < data_record["sequence"]
+        assert all(iteration_metrics[k] == v for k, v in generated["metrics"].items())
         assert iteration_metrics["round/count"] == len(round_records)
         assert iteration_metrics["generation/decisions_per_second"] > 0
         log = (run_path / "logs/train.log").read_text()
         assert "games/s" in log and "replay-equivalent passes" in log
         assert "[TARGETS]" not in log and " tasks" not in log
         assert log.count("[SELF-PLAY]") == 1
+        journal = (run_path / "activity.log").read_text()
+        phases = [
+            "CP1 self-play started",
+            "generation complete",
+            "CP1 training games",
+            "CP1 fitting",
+            "CP1 fit |",
+            "CP1 heuristics",
+            "CP1 complete",
+        ]
+        assert [journal.index(phase) for phase in phases] == sorted(
+            journal.index(phase) for phase in phases
+        )
+        assert "value MSE" in journal and "stalled rounds" in journal
         assert log.count("[TRAIN]") == 1
         assert log.count("[GAMES]") == 1
+        assert log.index("[GAMES]") < log.index("[TRAIN]")
         assert "p90=" not in log and "Action rates:" not in log
         assert "Phase timings" not in log and "Mean losses" not in log
         replay = replay_io.load(run_path / data_record["path"])
@@ -227,9 +249,20 @@ def test_continuous_training_records_exact_snapshots(
     # Real generation and optimizer updates.
     # Capture training outputs so checkpoint assertions detect any later rollback.
     trained = []
+    generated_refs = []
+    original_generate = selfplay_training.generate_iteration
     original_train = selfplay_training.train.train_steps
 
+    class GeneratedBatch(list):
+        pass
+
+    def capture_generation(*args, **kwargs):
+        batch = GeneratedBatch(original_generate(*args, **kwargs))
+        generated_refs.append(weakref.ref(batch))
+        return batch
+
     def capture_training(model, replay, **kwargs):
+        assert generated_refs[-1]() is None, "Raw histories retained during training"
         optimizer = kwargs["optimizer"]
         if trained:
             torch.testing.assert_close(
@@ -242,6 +275,7 @@ def test_continuous_training_records_exact_snapshots(
         trained.append(copy.deepcopy((model.state_dict(), optimizer.state_dict())))
         return losses
 
+    monkeypatch.setattr(selfplay_training, "generate_iteration", capture_generation)
     monkeypatch.setattr(selfplay_training.train, "train_steps", capture_training)
     result = selfplay_training.launch(
         source,

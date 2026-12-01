@@ -65,7 +65,16 @@ class Learner:
             policy_scale=settings["policy_scale"],
         )
 
-    def fit(self, replay, *, steps, batch_size, diagnostics=None, gradient_scales=None):
+    def fit(
+        self,
+        replay,
+        *,
+        steps,
+        batch_size,
+        diagnostics=None,
+        gradient_scales=None,
+        learning_rate_schedule: train.CosineLearningRate | None = None,
+    ):
         return train.train_steps(
             self.model,
             replay,
@@ -76,6 +85,7 @@ class Learner:
             diagnostics=diagnostics,
             gradient_scales=gradient_scales,
             sampling_rng=self.sampling_rng,
+            learning_rate_schedule=learning_rate_schedule,
         )
 
     def evaluate(self, replay, *, batch_size, indices=None, diagnostics=False):

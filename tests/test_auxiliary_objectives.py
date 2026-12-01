@@ -223,9 +223,22 @@ def test_optional_objectives_through_encoding_replay_fit_and_checkpoint(
     np.testing.assert_array_equal(actual.policy, expected.policy)
 
 
-def test_gradient_diagnostic_does_not_change_optimizer_update(result):
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "mps",
+            marks=pytest.mark.skipif(
+                not torch.backends.mps.is_available(), reason="MPS unavailable"
+            ),
+        ),
+    ],
+)
+def test_gradient_diagnostic_does_not_change_optimizer_update(result, device):
     torch.manual_seed(11)
     net = model(ALL)
+    net.set_device(torch.device(device))
     baseline = copy.deepcopy(net)
     batch = targets.build_training_batch(result, ALL)[:8]
     loss_fn = functools.partial(losses.configured_loss, auxiliary_objectives=ALL)

@@ -30,7 +30,7 @@ def measure(
         )
         return (
             sum(
-                g.detach().double().square().sum().item()
+                g.detach().cpu().double().square().sum().item()
                 for g in gradients
                 if g is not None
             )

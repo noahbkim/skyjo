@@ -5,6 +5,14 @@ session owns environment and action-selection RNGs and advances one engine
 decision at a time. Each configured model seat has its own search RNG. Existing
 batch simulation APIs and training replay datasets retain their contracts.
 
+## Table controls
+
+Use Left/Right to step, Space for playback, `[`/`]` to change rounds and `l`
+to return to the live position. At a live automated seat, the first step shows
+the proposed move and the next plays it. Human seats can click or use `d`/`t`
+to draw/take, `f`/`r` to flip/replace, then `1`–`9` or `a`–`c` for a slot.
+Games autosave under `.runs/interactive/`. Escape returns to setup and `q` quits.
+
 ## Player diagnostics
 
 Probability-only players continue to implement `get_action_probabilities(state)`.

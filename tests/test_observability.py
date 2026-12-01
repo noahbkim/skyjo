@@ -198,3 +198,20 @@ def test_default_progress_reports_only_completion_even_after_long_idle(
 def test_concept_schedule_includes_boundaries_without_duplicates(interval, expected):
     config = experiment_training.ObservationConfig(concept_interval=interval)
     assert [i for i in range(13) if config.concepts_due(i, 12)] == expected
+
+
+def test_activity_progress_has_independent_hourly_cadence(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(experiment_training.time, "perf_counter", lambda: now[0])
+    lines = []
+    progress = experiment_training.GenerationProgress(
+        100, interval=0, activity=lines.append
+    )
+    assert progress.wait_seconds() == 300
+    progress.games = 10
+    for now[0] in [299, 300, 301, 3899, 3900]:
+        progress.report()
+    progress.games = 100
+    progress.report(final=True)
+    assert len(lines) == 3
+    assert "ETA" in lines[0] and "generation complete" in lines[-1]

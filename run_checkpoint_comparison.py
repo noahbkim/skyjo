@@ -36,6 +36,7 @@ def compare(
         bool,
         typer.Option(help="Stop after the first round from a fresh zero-score game."),
     ] = False,
+    activity_log: Path | None = None,
 ) -> Path:
     settings = evaluation.EvaluationConfig(
         contestants.from_file(control, control_settings, iterations=iterations),
@@ -53,6 +54,7 @@ def compare(
         runs_dir,
         repository=Path(__file__).resolve().parent,
         allow_dirty=allow_dirty,
+        activity_path=activity_log,
     )
     typer.echo(f"Report: {path / 'comparison.json'}")
     return path

@@ -42,7 +42,8 @@ def test_bootstrap_copies_legacy_weights_and_starts_fresh(tmp_path):
         {
             "seed": 7,
             "bootstrap_checkpoint": str(path),
-            "model": model | {"policy_normalization": "groups"},
+            "model": model
+            | {"policy_normalization": "groups", "value_initialization": "neutral"},
             "replay": {"capacity": 16},
         },
         base_directory=tmp_path,

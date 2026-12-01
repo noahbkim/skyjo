@@ -8,6 +8,7 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Sequence
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -233,3 +234,49 @@ def split_by_game(
         name: np.flatnonzero(np.isin(dataset.game_ids, selected))
         for name, selected in groups.items()
     }
+
+
+def chronological_split(
+    dataset: BoundaryDataset, ranges: dict[str, tuple[int, int]]
+) -> dict[str, np.ndarray]:
+    """Partition entire iterations; reject overlapping ranges or split games."""
+    ordered = [ranges[name] for name in ("train", "validation", "test")]
+    if any(start > end for start, end in ordered) or any(
+        left[1] >= right[0] for left, right in pairwise(ordered)
+    ):
+        raise ValueError("Iteration ranges must be disjoint and chronological")
+    splits = {
+        name: np.flatnonzero(
+            (dataset.iterations >= start) & (dataset.iterations <= end)
+        )
+        for name, (start, end) in ranges.items()
+    }
+    seen = set()
+    for indices in splits.values():
+        games = set(dataset.game_ids[indices])
+        if not games or games & seen:
+            raise ValueError(
+                "Chronological partitions must contain disjoint nonempty games"
+            )
+        if np.isin(dataset.game_ids, list(games)).sum() != len(indices):
+            raise ValueError("A game crosses iteration partitions")
+        seen.update(games)
+    return splits
+
+
+def nested_game_subsets(dataset: BoundaryDataset, train_indices, sizes, seeds):
+    """Paired nested game samples; zero denotes the complete training pool."""
+    games = np.unique(dataset.game_ids[train_indices])
+    counts = [len(games) if size == 0 else size for size in sizes]
+    if any(count < 1 or count > len(games) for count in counts) or len(
+        set(counts)
+    ) != len(counts):
+        raise ValueError("Training sizes must be distinct and fit the training pool")
+    subsets = {}
+    for seed in seeds:
+        ordering = np.random.default_rng(seed).permutation(games)
+        for count in sorted(counts):
+            subsets[count, seed] = train_indices[
+                np.isin(dataset.game_ids[train_indices], ordering[:count])
+            ]
+    return subsets

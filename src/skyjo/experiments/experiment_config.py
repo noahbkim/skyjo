@@ -36,9 +36,11 @@ DEFAULTS = {
     },
     "training": {
         "batch_size": 256,
+        "prefit_steps": 0,
         "replay_ratio": 4.0,
         "replay_ratio_after_fill": None,
         "learn_rate": 0.001,
+        "learn_rate_final": None,
         "value_scale": 1.0,
         "policy_scale": 1.0,
         "gradient_diagnostic": False,
@@ -209,6 +211,20 @@ def resolve_configuration(supplied: dict, *, base_directory: pathlib.Path) -> di
     if config["auxiliary_targets"]["samples"] < 1:
         raise ValueError("auxiliary_targets.samples must be positive")
     training, replay = (config[key] for key in ("training", "replay"))
+    if training["prefit_steps"] < 0:
+        raise ValueError("training.prefit_steps cannot be negative")
+    if training["prefit_steps"] and (
+        replay["initial_dataset"] is None
+        or config["initial_checkpoint"] is not None
+        or config["bootstrap_checkpoint"] is not None
+    ):
+        raise ValueError(
+            "training.prefit_steps requires replay.initial_dataset and fresh model weights"
+        )
+    if training["learn_rate_final"] is not None:
+        from skyjo.learning.train import CosineLearningRate
+
+        CosineLearningRate(training["learn_rate"], training["learn_rate_final"])
     after_fill = training["replay_ratio_after_fill"]
     if after_fill is not None and (
         type(after_fill) not in (int, float)
@@ -389,6 +405,8 @@ def resolve_offline_configuration(supplied: dict) -> dict:
         OfflineTrainingConfig,
     )
 
+    if supplied.get("training", {}).get("learn_rate_final") is not None:
+        raise ValueError("training.learn_rate_final is only supported for online fits")
     unknown = supplied.keys() - DEFAULTS.keys() - {"derived"}
     if unknown:
         raise ValueError(f"Unknown configuration settings: {sorted(unknown)}")

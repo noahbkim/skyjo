@@ -42,26 +42,41 @@ class ObservationConfig:
 class GenerationProgress:
     """One completion summary, with optional timed updates when interval > 0."""
 
-    def __init__(self, total_games: int, interval: float):
+    def __init__(self, total_games: int, interval: float, *, activity=None):
         self.total_games = total_games
         self.interval = interval
         self.started = time.perf_counter()
-        self.next_report = self.started + interval
+        self.activity = activity
+        self.next_activity = self.started + 300 if activity else math.inf
+        self.next_report = self.started + interval if interval else math.inf
         self.games = 0
         self.decisions = 0
 
     def wait_seconds(self) -> float | None:
-        if self.interval == 0:
-            return None
-        return max(0, self.next_report - time.perf_counter())
+        due = min(self.next_report, self.next_activity)
+        return None if due == math.inf else max(0, due - time.perf_counter())
 
     def report(self, *, final: bool = False) -> None:
         now = time.perf_counter()
-        if not final and (self.interval == 0 or now < self.next_report):
+        if not final and now < min(self.next_report, self.next_activity):
             return
         elapsed = max(now - self.started, 1e-9)
         rate = self.games / elapsed
         eta = f"{(self.total_games - self.games) / rate:.1f}s" if rate else "unknown"
+        if self.activity and (final or now >= self.next_activity):
+            remaining = (
+                f"~{round((self.total_games - self.games) / rate / 60)}m"
+                if rate
+                else "pending"
+            )
+            ending = "generation complete" if final else f"ETA {remaining}"
+            self.activity(
+                f"Self-play | {self.games:,}/{self.total_games:,} games | "
+                f"{rate:.3f} games/s | {self.decisions / elapsed:.1f} decisions/s | {ending}"
+            )
+            self.next_activity = now + 3600
+        if not final and now < self.next_report:
+            return
         logger.info(
             "[SELF-PLAY] %s/%s games in %.1fs | %.3f games/s | %.1f decisions/s | ETA %s%s",
             self.games,
@@ -83,6 +98,7 @@ class PreparedGames:
     seconds: float
     training_positions: int = 0
     training_games: int = 0
+    generation_metrics: dict = dataclasses.field(default_factory=dict)
 
     @property
     def positions(self) -> int:
@@ -149,6 +165,14 @@ class RecipeRecording:
                 "training/replay_equivalent_passes": passes,
                 "training/positions_per_second": rate,
                 "training/steps_per_second": result.steps / result.seconds,
+                **(
+                    {
+                        "training/learn_rate_start": result.learning_rates[0],
+                        "training/learn_rate_end": result.learning_rates[1],
+                    }
+                    if result.learning_rates is not None
+                    else {}
+                ),
                 **{f"loss/{key}": value for key, value in mean_losses.items()},
             },
             context={
@@ -181,6 +205,30 @@ class RecipeRecording:
                 pd.DataFrame.from_records(losses).describe().T,
             )
 
+    def generation(
+        self, state: TrainingState, iteration: int, games: list[game_stats.GameStats]
+    ) -> dict:
+        round_metrics = game_stats.summarize_games(games)
+        metrics = {"generation/games": len(games), **round_metrics}
+        self.event(
+            "generation_completed",
+            state.generated(
+                games=len(games), positions=sum(g.game_length for g in games)
+            ),
+            metrics=metrics,
+            context={"generation_iteration": iteration},
+        )
+        logger.info("[GAMES] %s", game_stats.format_summary(round_metrics))
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "[GAMES] Detailed summaries:\n%s\n%s",
+                game_stats.format_summary(round_metrics, detailed=True),
+                pd.DataFrame.from_records([game.to_record_dict() for game in games])
+                .describe()
+                .T,
+            )
+        return metrics
+
     def iteration(
         self,
         state: TrainingState,
@@ -192,12 +240,11 @@ class RecipeRecording:
     ) -> None:
         games, before = prepared.games, prepared.replay_before
         new_positions = prepared.positions
-        round_metrics = game_stats.summarize_games(games)
         self.event(
             "iteration_completed",
             state,
             metrics={
-                "generation/games": len(games),
+                **prepared.generation_metrics,
                 "generation/positions": new_positions,
                 "generation/training_positions": prepared.training_positions,
                 "generation/fast_positions": new_positions
@@ -207,7 +254,6 @@ class RecipeRecording:
                 "generation/games_per_second": len(games) / timings["generation"],
                 "generation/decisions_per_second": new_positions
                 / timings["generation"],
-                **round_metrics,
                 "replay/games": replay.game_count,
                 "replay/positions": len(replay),
                 "replay/evicted_games": max(
@@ -221,15 +267,6 @@ class RecipeRecording:
             },
             context={"game_sample_count": len(games)},
         )
-        logger.info("[GAMES] %s", game_stats.format_summary(round_metrics))
-        if logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                "[GAMES] Detailed summaries:\n%s\n%s",
-                game_stats.format_summary(round_metrics, detailed=True),
-                pd.DataFrame.from_records([game.to_record_dict() for game in games])
-                .describe()
-                .T,
-            )
         logger.info(
             "[LEARN] Completed iteration %s in %.1fs",
             state.progress.iteration,

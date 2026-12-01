@@ -1,6 +1,7 @@
 ## experiments
 /experiments/
 .runs/
+/docs/findings/
 /configs/local/
 .interactive/
 

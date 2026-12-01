@@ -130,13 +130,14 @@ def generate_iteration(
     first_game_index: int,
     worker_kwargs: dict,
     progress_interval_seconds: float = 0.0,
+    activity: typing.Callable[[str], None] | None = None,
 ) -> list[GeneratedGame]:
     """Collect actual completions; deterministic ordering is restored before replay."""
     sizes = game_batch_sizes(total_games, games_per_task)
     starts = np.cumsum([0, *sizes[:-1]]).tolist()
     completed = queue.Queue()
     progress = experiment_training.GenerationProgress(
-        total_games, progress_interval_seconds
+        total_games, progress_interval_seconds, activity=activity
     )
     for size, offset in zip(sizes, starts, strict=True):
         pool.apply_async(

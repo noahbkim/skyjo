@@ -23,6 +23,8 @@ f,F = feature space
 
 
 EQUIVARIANT_ARCHITECTURE_NAME = "hierarchical_equivariant_v2"
+RICH_EQUIVARIANT_ARCHITECTURE_NAME = "equivariant_rich_v1"
+RICH_BOARD_EQUIVARIANT_ARCHITECTURE_NAME = "equivariant_rich_board_v1"
 
 
 @dataclasses.dataclass(slots=True)
@@ -322,6 +324,7 @@ class EquivariantSkyNet(nn.Module):
             mlp_ratio=None,
             dropout=0.0,
         )
+        self.board_refinement = nn.Identity()
         self.global_state_embedder = nn.Sequential(
             nn.Linear(
                 in_features=self.embedding_dimensions * (self.players + 1),
@@ -431,6 +434,7 @@ class EquivariantSkyNet(nn.Module):
         contextualized_columns = self.column_within_board_attention(
             einops.rearrange(column_summaries, "b p w f -> (b p) w f")
         )
+        contextualized_columns = self.board_refinement(contextualized_columns)
         contextualized_columns = einops.rearrange(
             contextualized_columns,
             "(b p) w f -> b p w f",
@@ -485,6 +489,74 @@ class EquivariantSkyNet(nn.Module):
             features.global_state_embedding,
             mask,
         )
+
+
+class RichEquivariantSkyNet(EquivariantSkyNet):
+    """Hierarchy with 4x attention FFNs and a deeper shared positional scorer.
+
+    The named model defaults to 32-dimensional card/column features and a
+    64-dimensional global state. Inputs, pooling and output semantics match the
+    original hierarchy; no engineered tactical features are added.
+    """
+
+    architecture_name = RICH_EQUIVARIANT_ARCHITECTURE_NAME
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        width = self.embedding_dimensions
+        for block in (
+            *self.card_within_column_attention,
+            self.column_within_board_attention,
+        ):
+            block.mlp_ratio = 4
+            block.norm2 = nn.LayerNorm(width)
+            block.mlp = nn.Sequential(
+                nn.Linear(width, 4 * width),
+                nn.ReLU(),
+                nn.Dropout(0.0),
+                nn.Linear(4 * width, width),
+                nn.Dropout(0.0),
+            )
+        self.policy_tail.positional_logits_mlp = nn.Sequential(
+            nn.Linear(2 * width + self.global_state_embedding_dimensions, 112),
+            nn.ReLU(),
+            nn.Linear(112, 32),
+            nn.ReLU(),
+            nn.Linear(32, 2),
+        )
+        self.set_device(self.device)
+
+
+class _BoardRefinement(nn.Module):
+    """Shared residual FFN on each contextualized column before board pooling."""
+
+    def __init__(self, width):
+        super().__init__()
+        self.mlp = nn.Sequential(
+            nn.LayerNorm(width),
+            nn.Linear(width, 8 * width),
+            nn.ReLU(),
+            nn.Linear(8 * width, width),
+        )
+
+    def forward(self, columns):
+        return columns + self.mlp(columns)
+
+
+class RichBoardEquivariantSkyNet(RichEquivariantSkyNet):
+    """Rich hierarchy plus a fresh 8x residual FFN before board pooling.
+
+    The transformed columns feed both the global value/auxiliary path and the
+    positional policy path. All layers use ordinary random initialization;
+    this is a fresh architecture, not a zero-output graft onto trained weights.
+    """
+
+    architecture_name = RICH_BOARD_EQUIVARIANT_ARCHITECTURE_NAME
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.board_refinement = _BoardRefinement(self.embedding_dimensions)
+        self.set_device(self.device)
 
 
 SkyNet = EquivariantSkyNet

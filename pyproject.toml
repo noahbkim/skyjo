@@ -23,8 +23,13 @@ where = ["src"]
 [tool.setuptools.package-data]
 "skyjo.ui" = ["*.tcss"]
 
+[tool.pytest.ini_options]
+# Native extension tests run separately after compilation.
+testpaths = ["tests"]
+
 [dependency-groups]
 dev = [
+    "scipy>=1.11",
     "hypothesis>=6.156.1",
     "jupyter>=1.1.1",
     "matplotlib>=3.10.3",

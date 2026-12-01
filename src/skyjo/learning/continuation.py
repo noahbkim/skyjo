@@ -94,6 +94,9 @@ def load(
     # Normalization changes policy semantics but not parameters or Adam moments.
     parent_model.pop("policy_normalization")
     child_model.pop("policy_normalization")
+    # Initialization metadata is irrelevant once the parent's weights are loaded.
+    parent_model.pop("value_initialization")
+    child_model.pop("value_initialization")
     if parent_model != child_model:
         raise ValueError("Parent model architecture/dimensions do not match")
     if (

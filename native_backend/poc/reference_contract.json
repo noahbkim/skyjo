@@ -1,0 +1,17 @@
+{
+  "model": {
+    "skyjo.learning.skynet": "036b1bb41988faf0ee16b280613e1caf6c51aa453da2ff76e4687225076074ed",
+    "skyjo.learning.policy": "3ed85a0fe372fe61347a96e7d4d4d90cb7de305510af84561583e41902940ee3"
+  },
+  "search": {
+    "skyjo.engine.game": "b51bf7411ab2f93de7a96a579297e3f9e14d7fe1e5ec7f628fd4dd5a0cddd723",
+    "skyjo.engine.symmetry": "bb9a59c77798fdd5fdc30d8a9cfe652fa94719d575ab024ffba36787113b7b42",
+    "skyjo.engine.values": "013cee81c8c21dab33988ae5082bcba1fd515550de15b711e6362d3fde3edc0e",
+    "skyjo.search.mcts": "13a5939335390ae8240ee3c852febac440d79d55366276e9509a19268bbce85f",
+    "skyjo.search.storage": "d05baa163f07e44341dedb652395e6780c07320196de6156fa0644246b753361",
+    "skyjo.search.runner": "5b5f34e39b5330bc78f4010946b3b6e54d9070dc80a36748e267fd0d5d964acb",
+    "skyjo.search.strategies": "18b1a983d80bf979e775318b90593ccf67dda28c209e357406f96eaaf57b6d55",
+    "skyjo.search.symmetry": "aabb3355e0e4835ef15ecfd020b3c5125fe68ef2ca6daa4a8911e4d0edd3f1a6",
+    "skyjo.learning.observations": "4ce53b87eb21e238f5ec1baebf1e61db8fff67e8fe11cbd502a649dea1ad0f58"
+  }
+}

@@ -16,6 +16,7 @@ from skyjo.experiments import experiment_config, runs, training_budget, training
 from skyjo.experiments import selfplay_training as runner
 from skyjo.experiments import suites as experiments
 from skyjo.learning import buffer, continuation, models, replay_io, targets
+from skyjo.learning.learner import Learner
 from skyjo.simulation import play
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,6 +353,66 @@ def test_replay_copy_preserves_order_and_requires_expected_identity(
     assert copied.game_indices == replay.game_indices
     with pytest.raises(ValueError, match="identity"):
         training_setup.initialize_training_data_buffer(config, source, "different")
+
+
+def test_wider_student_fits_teacher_replay_before_generating(parent_run, tmp_path):
+    source = parent_run / "data/replay"
+    original = {p: runs.file_digest(p) for p in source.rglob("*") if p.is_file()}
+    config = smoke_config()
+    config["model"].update(
+        embedding_dimensions=16, global_state_embedding_dimensions=32
+    )
+    config["replay"]["initial_dataset"] = str(source)
+    config["training"].update(prefit_steps=2, batch_size=8, gradient_diagnostic=True)
+    path = launch(tmp_path, config)
+
+    initial = torch.load(path / "checkpoints/checkpoint_000000.pth", weights_only=False)
+    replay = replay_io.load(source)
+    expected = Learner.from_configuration(config, config["seed"])
+    expected.fit(replay, steps=2, batch_size=8)
+    torch.testing.assert_close(initial["model_state_dict"], expected.model.state_dict())
+    torch.testing.assert_close(
+        initial["optimizer_state_dict"], expected.optimizer.state_dict()
+    )
+    assert initial["sampling_rng_state"] == expected.sampling_rng.bit_generator.state
+    assert (
+        initial["progress"]["generated_games"]
+        == initial["continuation_state"]["generated_positions"]
+        == 0
+    )
+    assert initial["progress"]["optimizer_steps"] == 2
+    assert initial["progress"]["sampled_positions"] == 16
+    prefit = initial["configuration"]["replay_prefit"]
+    assert prefit["source_dataset_id"] == replay.dataset_id
+    result = json.loads((path / "result.json").read_text())
+    assert result["timings"]["time/prefit_seconds"] == prefit["seconds"] > 0
+    (diagnostic,) = [
+        e for e in records(path, "trajectory.jsonl") if e["kind"] == "gradient_scales"
+    ]
+    assert diagnostic["context"]["phase"] == "replay_prefit"
+
+    output_replay = replay_io.load(path / "data/replay")
+    assert output_replay.game_indices == (
+        *replay.game_indices,
+        max(replay.game_indices) + 1,
+    )
+    generation = output_replay.dataset_metadata["generation_metadata"][
+        "latest_generated_batch"
+    ]
+    assert Path(generation["checkpoint_path"]).samefile(
+        path / "checkpoints/checkpoint_000000.pth"
+    )
+    _, final = final_checkpoint(path)
+    assert final["progress"]["generated_games"] == 1
+    assert final["progress"]["optimizer_steps"] > 2
+    assert {p: runs.file_digest(p) for p in original} == original
+
+
+def test_replay_prefit_cannot_repeat_on_continuation(parent_run, tmp_path):
+    config = child_config(parent_run)
+    config["training"]["prefit_steps"] = 1
+    with pytest.raises(ValueError, match="fresh model"):
+        experiment_config.resolve_configuration(config, base_directory=tmp_path)
 
 
 def test_checkpoint_path_inheritance_and_required_replay(parent_run, tmp_path):

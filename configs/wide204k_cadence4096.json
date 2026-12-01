@@ -1,0 +1,12 @@
+{
+  "extends": "scaled_online_repair.toml",
+  "name": "wide204156-native-scratch-constantlr-cadence4096-replay8m",
+  "description": "Fresh 204k with 4096 games/generation, replay8388608, constant Adam .0003.",
+  "tags": ["fresh", "wide204156", "constant-lr", "replay8m", "ratio8", "cadence4096"],
+  "notes": "Fresh paired initialization; no inherited weights/Adam/replay/counters. Same search/objectives/RR8. Larger cadence and retention jointly changed. Online self-faceoffs every two generations; soft44h including evaluations.",
+  "model": {"embedding_dimensions": 48, "global_state_embedding_dimensions": 96},
+  "training": {"learn_rate": 0.0003, "learn_rate_final": null},
+  "selfplay": {"games_per_iteration": 4096},
+  "replay": {"capacity": 8388608},
+  "budget": {"max_seconds": 144000}
+}
