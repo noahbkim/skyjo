@@ -39,6 +39,7 @@ class OptimizerConfig:
     learn_rate: float
     value_scale: float = 1.0
     policy_scale: float = 1.0
+    learn_rate_final: float | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class ModelSettings:
     global_state_embedding_dimensions: int
     num_heads: int
     policy_normalization: str = "groups"
+    value_initialization: str = "random"
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,7 @@ class SelfPlayRunConfig:
     initial_dataset: Path | None = None
     dataset_id: str | None = None
     bootstrap_checkpoint: Path | None = None
+    prefit_steps: int = 0
 
     @classmethod
     def from_resolved(cls, config, *, search=None):
@@ -83,12 +86,22 @@ class SelfPlayRunConfig:
             config["seed"],
             config["players"],
             ModelSettings(**config["model"]),
-            OptimizerConfig(t["learn_rate"], t["value_scale"], t["policy_scale"]),
+            OptimizerConfig(
+                t["learn_rate"],
+                t["value_scale"],
+                t["policy_scale"],
+                t.get("learn_rate_final"),
+            ),
             train.ReplayRatioTrainConfig(
                 t["batch_size"],
                 t["replay_ratio"],
                 gradient_diagnostic=t["gradient_diagnostic"],
                 replay_ratio_after_fill=t["replay_ratio_after_fill"],
+                learning_rate_schedule=(
+                    train.CosineLearningRate(t["learn_rate"], t["learn_rate_final"])
+                    if t.get("learn_rate_final") is not None
+                    else None
+                ),
             ),
             GenerationConfig(**g),
             ExecutionConfig(**e),
@@ -114,6 +127,7 @@ class SelfPlayRunConfig:
             Path(config["bootstrap_checkpoint"])
             if config["bootstrap_checkpoint"]
             else None,
+            t.get("prefit_steps", 0),
         )
 
 

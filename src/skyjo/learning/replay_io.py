@@ -134,12 +134,15 @@ def load(
         selected_games = np.sort(
             generator.choice(game_count, size=max_games, replace=False)
         )
+        row_indices = buffer.ReplayBuffer._row_indices_for_games(
+            game_offsets, selected_games
+        )
     else:
         selected_games = np.arange(game_count)
+        # _from_arrays makes writable storage. Keep the large source arrays
+        # memory-mapped until then instead of materializing a second full bank.
+        row_indices = slice(None)
 
-    row_indices = buffer.ReplayBuffer._row_indices_for_games(
-        game_offsets, selected_games
-    )
     lengths = np.diff(game_offsets)[selected_games].astype(np.int64)
     selected_offsets = np.concatenate(
         (np.array([0], dtype=np.int64), np.cumsum(lengths, dtype=np.int64))

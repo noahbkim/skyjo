@@ -18,7 +18,7 @@ def experiment(
     runs_dir: Annotated[Path, typer.Option("--runs-dir")] = Path(".runs"),
     allow_dirty: Annotated[bool, typer.Option("--allow-dirty")] = False,
 ) -> Path:
-    """Fit logistic and neural boundary values; leave gameplay unchanged."""
+    """Compare offline boundary values; configuration opts into the grid study."""
     from skyjo.experiments.boundary_experiment import launch_experiment
 
     result = launch_experiment(source_run, config, runs_dir, allow_dirty=allow_dirty)
@@ -30,6 +30,8 @@ def main() -> None:
     # Configure OpenMP before importing Torch, including before provenance forks.
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
     typer.run(experiment)
 
 

@@ -78,6 +78,40 @@ class TrainingDiagnostics:
 # MARK: Training
 
 
+@dataclasses.dataclass(frozen=True)
+class CosineLearningRate:
+    """Explicit schedule for one complete fit, including both endpoint updates.
+
+    A one-update fit uses ``initial``; a zero-update fit does not change the
+    optimizer. Callers must pass the complete fit budget, not reporting chunks.
+    """
+
+    initial: float
+    final: float
+
+    def __post_init__(self):
+        for value in (self.initial, self.final):
+            if (
+                type(value) not in (int, float)
+                or not math.isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError("Learning rates must be finite and positive")
+        if self.final > self.initial:
+            raise ValueError("Final learning rate cannot exceed initial learning rate")
+
+    def at_step(self, step: int, steps: int) -> float:
+        if not 0 <= step < steps:
+            raise ValueError("Learning-rate step must belong to the fit")
+        if steps == 1:
+            return self.initial
+        progress = step / (steps - 1)
+        return (
+            self.final
+            + (self.initial - self.final) * (1 + math.cos(math.pi * progress)) / 2
+        )
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class ReplayRatioTrainConfig:
     """Training budget expressed as sampled positions per new position."""
@@ -86,6 +120,7 @@ class ReplayRatioTrainConfig:
     replay_ratio: float
     gradient_diagnostic: bool = False
     replay_ratio_after_fill: float | None = None
+    learning_rate_schedule: CosineLearningRate | None = None
 
     def __post_init__(self) -> None:
         if self.batch_size < 1:
@@ -108,6 +143,7 @@ class TrainingResult:
     sampled_positions: int
     seconds: float
     gradient_scales: dict | None = None
+    learning_rates: tuple[float, float] | None = None
 
 
 def train_iteration(
@@ -128,12 +164,18 @@ def train_iteration(
     diagnostics = TrainingDiagnostics()
     started = time.perf_counter()
     scales = {} if gradient_diagnostic else None
+    first_rate = (
+        config.learning_rate_schedule.at_step(0, steps)
+        if steps and config.learning_rate_schedule is not None
+        else learner.optimizer.param_groups[0]["lr"]
+    )
     details = learner.fit(
         replay,
         batch_size=config.batch_size,
         steps=steps,
         diagnostics=diagnostics,
         gradient_scales=scales,
+        learning_rate_schedule=config.learning_rate_schedule,
     )
     return TrainingResult(
         details,
@@ -142,6 +184,7 @@ def train_iteration(
         steps * config.batch_size,
         time.perf_counter() - started,
         scales,
+        (first_rate, learner.optimizer.param_groups[0]["lr"]) if steps else None,
     )
 
 
@@ -192,6 +235,7 @@ def train_steps(
     gradient_scales: dict | None = None,
     *,
     sampling_rng: np.random.Generator,
+    learning_rate_schedule: CosineLearningRate | None = None,
 ) -> list[losses.LossDetails]:
     """Run exactly ``optimizer_steps`` updates sampled from the replay buffer."""
     if optimizer_steps < 0:
@@ -199,7 +243,11 @@ def train_steps(
     if training_batch_size < 1:
         raise ValueError("training_batch_size must be at least one")
     loss_details = []
-    for _ in range(optimizer_steps):
+    for step in range(optimizer_steps):
+        if learning_rate_schedule is not None:
+            rate = learning_rate_schedule.at_step(step, optimizer_steps)
+            for group in optimizer.param_groups:
+                group["lr"] = rate
         batch = training_data_buffer.sample_batch(
             batch_size=training_batch_size,
             rng=sampling_rng,

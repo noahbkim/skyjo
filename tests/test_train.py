@@ -78,6 +78,32 @@ def test_train_steps_runs_exact_optimizer_step_count():
     assert all("total_loss" in details for details in losses)
 
 
+@pytest.mark.parametrize("steps,rates", [(0, []), (1, [0.1]), (3, [0.1, 0.055, 0.01])])
+def test_explicit_fit_schedule_uses_actual_update_endpoints_and_restarts(steps, rates):
+    model = ToyModel()
+    with torch.no_grad():
+        model.linear.weight.zero_()
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.7)
+    observed = []
+    optimizer.register_step_pre_hook(
+        lambda opt, args, kwargs: observed.append(opt.param_groups[0]["lr"])
+    )
+    for _ in range(2):
+        train.train_steps(
+            model,
+            FakeReplayBuffer(_batch(), length=2),
+            2,
+            steps,
+            optimizer,
+            _loss,
+            sampling_rng=np.random.default_rng(0),
+            learning_rate_schedule=train.CosineLearningRate(0.1, 0.01),
+        )
+    assert observed == pytest.approx(rates * 2)
+    assert model.linear.weight.item() == pytest.approx(-4 * sum(rates))
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(rates[-1] if rates else 0.7)
+
+
 def test_evaluation_weights_selected_positions_and_restores_runtime():
 
     model = ToyModel()

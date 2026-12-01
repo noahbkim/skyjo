@@ -1,0 +1,70 @@
+extends = "baseline.toml"
+name = "rich-board-search512-neutral-decay-pilot"
+description = "Fresh scaled pilot with neutral initial values, moderate replay reuse and a learning-rate cooldown in each online fit."
+tags = ["pilot", "fresh", "online", "search512", "rich-board", "neutral-value", "lr-decay"]
+seed = 2026111348
+players = 2
+notes = "Fresh weights, empty Adam and empty replay. Same model, seed, search and generation size as the November 13 pilot. The value head starts neutral; each fit decays its learning rate from .001 to .0001. Replay ratio8 is twice the historical baseline and half the stopped pilot, with no automatic increase after capacity fills. The original-data probe shows better future value transfer at ratio8 with some policy/raw-score tradeoff; it is not an established optimal budget. This tests the combined repair, not isolated long-term attribution. The 48-hour budget finishes the current iteration and may overshoot. Keep every checkpoint and only the latest replay. A separate recorded observer runs policy-only and value-only games at every completed checkpoint."
+
+[model]
+name = "equivariant_rich_board_v1"
+embedding_dimensions = 32
+global_state_embedding_dimensions = 64
+num_heads = 2
+policy_normalization = "groups"
+value_initialization = "neutral"
+
+[training]
+batch_size = 256
+# Twice the historical baseline; avoid repeating the first cohort as heavily.
+replay_ratio = 8.0
+# Cool down across the entire fit, restarting at .001 after each new generation.
+learn_rate = 0.001
+learn_rate_final = 0.0001
+value_scale = 1.0
+policy_scale = 1.0
+gradient_diagnostic = true
+
+[auxiliary_objectives]
+round_raw_score = 1.0
+round_doubled = 0.1
+
+[auxiliary_targets]
+mode = "observed"
+
+[selfplay]
+games_per_iteration = 2048
+games_per_task = 32
+concurrent_games = 16
+start_state = "standard"
+fast_search_iterations = 0
+full_search_probability = 1.0
+
+[search]
+iterations = 512
+target_strategy = "visits"
+action_strategy = "visits"
+action_softmax_temperature = 0.25
+group_root_noise = false
+fpu_reduction = 0.0
+
+[replay]
+# About 8.42 GiB at capacity; atomic replacement needs old and new copies.
+capacity = 4194304
+
+[budget]
+iterations = 0
+max_seconds = 172800.0
+checkpoint_interval = 1
+
+[execution]
+device = "mps"
+workers = 8
+threads_per_worker = 1
+debug = false
+
+[logging]
+progress_interval_seconds = 60.0
+
+[validation]
+concept_interval = 1

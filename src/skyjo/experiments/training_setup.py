@@ -3,6 +3,8 @@
 import dataclasses
 import hashlib
 import io
+import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +21,8 @@ from skyjo.learning.learner import Learner
 from . import experiment_config
 from .settings import SelfPlayRunConfig
 from .state import TrainingState
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -46,6 +50,43 @@ def initialize_training_data_buffer(
     return replay
 
 
+def _prefit_student(
+    learner: Learner, replay: buffer.ReplayBuffer, settings: SelfPlayRunConfig
+) -> dict:
+    """Fit the freshly initialized student before its first generation."""
+    steps, batch_size = settings.prefit_steps, settings.training.batch_size
+    logger.info(
+        "[PREFIT] Fitting %s steps on %s source games (%s positions)",
+        steps,
+        replay.game_count,
+        len(replay),
+    )
+    scales = {} if settings.training.gradient_diagnostic else None
+    started = time.perf_counter()
+    details = learner.fit(
+        replay,
+        steps=steps,
+        batch_size=batch_size,
+        gradient_scales=scales,
+        learning_rate_schedule=settings.training.learning_rate_schedule,
+    )
+    seconds = time.perf_counter() - started
+    logger.info("[PREFIT] Completed %s updates in %.1fs", steps, seconds)
+    return {
+        "source_dataset_path": str(settings.initial_dataset),
+        "source_dataset_id": replay.dataset_id,
+        "source_games": replay.game_count,
+        "source_positions": len(replay),
+        "optimizer_steps": steps,
+        "sampled_positions": steps * batch_size,
+        "mean_total_loss": sum(detail["total_loss"] for detail in details) / steps,
+        **({"gradient_scales": scales} if scales else {}),
+        "learn_rate_start": settings.optimizer.learn_rate,
+        "learn_rate_end": learner.optimizer.param_groups[0]["lr"],
+        "seconds": seconds,
+    }
+
+
 def prepare_training(
     settings: SelfPlayRunConfig,
     checkpoints_dir: Path,
@@ -61,6 +102,15 @@ def prepare_training(
         settings.initial_dataset,
         settings.dataset_id,
     )
+    if settings.prefit_steps and (
+        settings.prefit_steps < 0
+        or initial_training_dataset_path is None
+        or parent is not None
+        or settings.bootstrap_checkpoint is not None
+    ):
+        raise ValueError(
+            "Replay prefit needs a positive step count, initial dataset and fresh model"
+        )
     model_settings, model_player_config = (
         dataclasses.asdict(settings.model),
         settings.contestant,
@@ -139,6 +189,8 @@ def prepare_training(
         current_model = models.resolve(model_settings)
         source_model.pop("policy_normalization")
         current_model.pop("policy_normalization")
+        source_model.pop("value_initialization")
+        current_model.pop("value_initialization")
         if (
             source_model != current_model
             or objectives.resolve(source_heads).weights.keys()
@@ -191,6 +243,7 @@ def prepare_training(
             "replay_ratio_before_fill": replay_ratio_before_fill,
             "replay_ratio_after_fill": training_config.replay_ratio_after_fill,
             "learn_rate": learn_rate,
+            "learn_rate_final": settings.optimizer.learn_rate_final,
             "loss": {
                 "value_scale": value_scale,
                 "policy_scale": policy_scale,
@@ -225,4 +278,16 @@ def prepare_training(
             parent and parent.payload["continuation_state"].get("diagnostic_done")
         ),
     )
+    if settings.prefit_steps:
+        run_configuration["replay_prefit"] = _prefit_student(
+            learner, training_data_buffer, settings
+        )
+        state = state.trained(
+            iteration=0,
+            steps=settings.prefit_steps,
+            batch_size=training_config.batch_size,
+        )
+        state = dataclasses.replace(
+            state, diagnostic_done=training_config.gradient_diagnostic
+        )
     return TrainingSession(learner, training_data_buffer, state, run_configuration)

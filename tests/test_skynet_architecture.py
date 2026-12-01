@@ -6,10 +6,19 @@ import torch
 from skyjo.engine import game as sj
 from skyjo.learning import batches, models, observations, skynet
 
+ARCHITECTURES = (
+    skynet.EQUIVARIANT_ARCHITECTURE_NAME,
+    skynet.RICH_EQUIVARIANT_ARCHITECTURE_NAME,
+    skynet.RICH_BOARD_EQUIVARIANT_ARCHITECTURE_NAME,
+)
 
-def make_model(players: int = 2) -> skynet.EquivariantSkyNet:
+
+def make_model(
+    players: int = 2, architecture: str = skynet.EQUIVARIANT_ARCHITECTURE_NAME
+) -> skynet.EquivariantSkyNet:
     return models.build(
         {
+            "name": architecture,
             "embedding_dimensions": 8,
             "global_state_embedding_dimensions": 16,
             "num_heads": 2,
@@ -31,9 +40,12 @@ def real_inputs(players):
     )
 
 
-def test_board_permutations_preserve_value_and_permute_masked_policy() -> None:
+@pytest.mark.parametrize("architecture", ARCHITECTURES)
+def test_board_permutations_preserve_value_and_permute_masked_policy(
+    architecture,
+) -> None:
     torch.manual_seed(7)
-    model = make_model(players=3).eval()
+    model = make_model(players=3, architecture=architecture).eval()
     inputs = real_inputs(3)
     spatial = inputs.spatial_inputs
     non_spatial = inputs.non_spatial_inputs
@@ -162,9 +174,10 @@ def test_relative_player_order_affects_global_and_value_outputs() -> None:
     )
 
 
-def test_three_player_outputs_masking_and_backward_contract() -> None:
+@pytest.mark.parametrize("architecture", ARCHITECTURES)
+def test_three_player_outputs_masking_and_backward_contract(architecture) -> None:
     torch.manual_seed(13)
-    model = make_model(players=3)
+    model = make_model(players=3, architecture=architecture)
     mask = torch.ones(2, sj.MASK_SIZE)
     mask[:, [5, 18]] = 0
     output = model(

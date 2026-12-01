@@ -1,8 +1,7 @@
 # Experiments and findings
 
 Use [example configurations](../configs/) and CLI `--help` for execution details.
-Keep this guide for methodology, topic notes for conclusions, and run directories
-for detailed artifacts.
+Keep new findings and JSON evidence beside the local run under `.runs/`.
 
 ## Shared and local configurations
 
@@ -68,6 +67,12 @@ supports claims only about its completed measurements.
 
 ## Continuation and recording
 
+To fit a fresh model on existing replay before self-play, set
+`replay.initial_dataset` and `training.prefit_steps`. The CP37 comparison
+requires a built [native backend](../native_backend/README.md) and the archived
+teacher checkpoint, replay, resolved config and hash receipt. Run
+`uv run python run_warm_start.py plan` to inspect the inputs and budget.
+
 For a weights-only restart, set `bootstrap_checkpoint` instead of
 `initial_checkpoint`. This copies compatible model weights, permits changing
 policy normalization, and starts with fresh replay, Adam state, RNGs and counters.
@@ -113,33 +118,8 @@ Use structured results rather than terminal logs. Check status, actual budgets,
 artifact hashes, and execution revision before interpreting a comparison. A dirty
 Git revision alone cannot reconstruct the executed source.
 
-Keep checkpoints, replay, predictions, curves, and detailed reports in the run
-directory. Reports need only setup, principal results, material limits, and
-artifact references; narrative notes are optional. Preserve original artifacts
-when promoting a finding.
-
-## Preserve a finding
-
-Promote results that change a decision, rule out an approach, explain a material
-limitation, or prevent repeating an expensive mistake. Routine launches and smoke
-tests stay in run records.
-
-Update the existing topic note with:
-
-1. The question and current conclusion.
-2. Evidence: control, changed factor, budget/sample size, key result, uncertainty.
-3. Interpretation and material limits.
-4. The decision or next unresolved question.
-5. A link to compact JSON evidence with run IDs, revision, and source artifacts.
-
-Aim for a few hundred words and one small table. Verify selected measurements
-against structured reports; retain units, denominators, and provenance in the
-JSON so the conclusion is understandable without local artifacts. Label
-projections, hypotheses, and missing provenance explicitly.
-
-Replace stale conclusions with the current synthesis, retaining a short
-supersession reference where useful. Avoid chronological diaries, copied reports,
-and repeated metrics. Update design rationale when an interface decision changes.
+Read a run with `uv run python report_training.py RUN_DIR`. To follow new
+events in `RUN_DIR/activity.log`, use `uv run python watch_training.py RUN_DIR --follow`.
 
 ## Findings
 

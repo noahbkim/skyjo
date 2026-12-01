@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.so
+*.prof
+build/
+*.npz
+*.npy
+*.dSYM/
+.ruff_cache/
+runs/
