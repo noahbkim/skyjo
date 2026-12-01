@@ -10,9 +10,11 @@ uv run pytest -q native_backend/tests
 uv run python native_backend/bench.py --variant native-all --games 2 --concurrency 2 --iterations 8
 ```
 
-`bench.py` uses the bundled 9.9k-parameter checkpoint by default. Pass
-`--checkpoint` to use your own model. `generate.py` writes replay shards.
-Both commands put outputs under `.runs/` by default.
+`bench.py` defaults to comparing Python search with PyTorch inference
+(`reference`) against C++ search and inference (`native-all`). Include
+`--variant reference,native,native-all` to also measure C++ search with eager
+PyTorch inference. Pass `--checkpoint` to replace the bundled 9.9k-parameter
+model. `generate.py` writes replay shards. Both commands default to `.runs/`.
 
 For a continuation, run `uv run python native_backend/run_native_training.py
 --prepare-only CONFIG RUNS_DIR AUDIT_DIR` to record the checkpoint and replay

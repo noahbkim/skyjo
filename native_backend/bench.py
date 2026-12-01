@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 def benchmark(
     checkpoint: Path = ROOT / "inputs/checkpoint.pth",
     output: Path = ROOT.parent / ".runs/native-benchmark.json",
-    variant: str = "reference,native,native-traced",
+    variant: str = "reference,native-all",
     games: int = 8,
     concurrency: int = 8,
     iterations: int = 128,

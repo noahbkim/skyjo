@@ -17,9 +17,7 @@ def rich_model(rich_checkpoint):
 
 
 @pytest.mark.parametrize("rich", [False, True], ids=["historical", "rich-board"])
-def test_specialized_and_traced_predictions_preserve_checkpoint_outputs(
-    rich, rich_checkpoint
-):
+def test_native_predictions_match_torch_across_batch_sizes(rich, rich_checkpoint):
     torch.set_num_threads(1)
     path = (
         rich_checkpoint
@@ -30,16 +28,11 @@ def test_specialized_and_traced_predictions_preserve_checkpoint_outputs(
     b = states_to_batch(positions())
     arrays = (b.spatial_inputs, b.non_spatial_inputs, b.action_masks)
     reference = Inference(model)
-    for fast in (
-        Inference(model, backend="traced"),
-        Inference(model, backend="native"),
-    ):
-        for batch in (1, 7, 24):
-            data = tuple(x[:batch] for x in arrays)
-            expected = reference(*data)
-            actual = fast(*data)
-            for a, b in zip(expected, actual, strict=True):
-                np.testing.assert_allclose(a, b, atol=2e-6, rtol=2e-5)
+    native = Inference(model, backend="native")
+    for batch_size in (1, 7, 24):
+        data = tuple(x[:batch_size] for x in arrays)
+        for expected, actual in zip(reference(*data), native(*data), strict=True):
+            np.testing.assert_allclose(actual, expected, atol=2e-6, rtol=2e-5)
 
 
 def test_specialization_rejects_changed_layer_semantics(rich_model):
