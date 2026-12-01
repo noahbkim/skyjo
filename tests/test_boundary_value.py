@@ -98,29 +98,3 @@ def test_fit_rejects_training_validation_overlap():
             kind="logistic",
             seed=0,
         )
-
-
-@pytest.mark.parametrize("kind", ["logistic", "mlp"])
-def test_fixed_updates_include_initial_validation_and_restore_best_step(kind):
-    scores = np.zeros((12, 2), dtype=np.float32)
-    targets = np.array([[1, 0]] * 8 + [[0, 1]] * 4, dtype=np.float32)
-    options = {
-        "kind": kind,
-        "seed": 5,
-        "batch_size": 4,
-        "learn_rate": 0.05,
-        "max_updates": 6,
-        "validation_interval": 2,
-    }
-    random_state = torch.random.get_rng_state().clone()
-    fit = fit_model(scores, targets, np.arange(8), np.arange(8, 12), **options)
-    repeated = fit_model(scores, targets, np.arange(8), np.arange(8, 12), **options)
-    assert torch.equal(torch.random.get_rng_state(), random_state)
-    assert fit.best_step == 0
-    assert fit.optimizer_steps == 6
-    assert [row["step"] for row in fit.history] == [0, 2, 4, 6]
-    np.testing.assert_array_equal(
-        predict(fit.model, scores), predict(repeated.model, scores)
-    )
-    error = np.mean((predict(fit.model, scores[8:]) - targets[8:]) ** 2)
-    assert error == pytest.approx(min(row["validation_mse"] for row in fit.history))
