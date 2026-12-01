@@ -166,6 +166,20 @@ def test_real_smoke_cli_and_saved_config_rerun(tmp_path):
         assert "games/s" in log and "replay-equivalent passes" in log
         assert "[TARGETS]" not in log and " tasks" not in log
         assert log.count("[SELF-PLAY]") == 1
+        journal = (run_path / "activity.log").read_text()
+        phases = [
+            "CP1 self-play started",
+            "generation complete",
+            "CP1 training games",
+            "CP1 fitting",
+            "CP1 fit |",
+            "CP1 heuristics",
+            "CP1 complete",
+        ]
+        assert [journal.index(phase) for phase in phases] == sorted(
+            journal.index(phase) for phase in phases
+        )
+        assert "value MSE" in journal and "stalled rounds" in journal
         assert log.count("[TRAIN]") == 1
         assert log.count("[GAMES]") == 1
         assert log.index("[GAMES]") < log.index("[TRAIN]")

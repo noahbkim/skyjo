@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 from skyjo.experiments import runs, selfplay_training
+from skyjo.experiments.activity import append_activity
 
 CP37_RUN = Path(
     ".runs/native-cp26-final-20261123/training/"
@@ -116,7 +117,11 @@ def _run_stage(repository, output, stage, config, *, allow_dirty):
     config_path = output / f"{stage}.json"
     config_path.write_text(json.dumps(config, indent=2) + "\n")
     return selfplay_training.launch(
-        config_path, stage_dir, repository=repository, allow_dirty=allow_dirty
+        config_path,
+        stage_dir,
+        repository=repository,
+        allow_dirty=allow_dirty,
+        activity_path=output / "activity.log",
     ).to_dict()
 
 
@@ -282,8 +287,12 @@ def experiment(
             parent=teacher,
             added_games=milestones,
             output=comparisons,
+            activity_path=output / "activity.log",
             backend="native",
             seed_count=EVALUATION_PAIRS,
+        )
+        append_activity(
+            output / "activity.log", f"Warm-start {mode} experiment complete"
         )
         return {
             **plan,

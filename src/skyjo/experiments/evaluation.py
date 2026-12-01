@@ -13,9 +13,10 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 import torch
 
-from skyjo.analytics.comparisons import summarize_match
+from skyjo.analytics.comparisons import paired_interval, summarize_match
 from skyjo.engine import game as sj
 from skyjo.experiments import contestants, runs
+from skyjo.experiments.activity import faceoff_message
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.learning import checkpoint
 from skyjo.simulation import play
@@ -226,6 +227,7 @@ def launch_comparison(
     *,
     repository: pathlib.Path,
     allow_dirty=False,
+    activity_path: pathlib.Path | None = None,
 ):
     """Record a complete comparison, preserving completed games on failure."""
     import json
@@ -238,6 +240,7 @@ def launch_comparison(
         input_bytes=json.dumps(config, indent=2).encode(),
         configuration=config,
         entrypoint="run_checkpoint_comparison.py:compare",
+        activity_path=activity_path,
         invocation=[],
         allow_dirty=allow_dirty,
     )
@@ -259,10 +262,31 @@ def launch_comparison(
         )
 
     with recorder:
+        label = (
+            f"Faceoff {settings.variant.checkpoint} vs {settings.control.checkpoint}"
+        )
+        recorder.activity(f"{label} started | {2 * settings.seed_count} games")
         result = evaluate_checkpoints(settings, on_game=record_game)
+        report = result.to_dict()
+        # evaluate_checkpoints returns both swapped seats together in seed order.
+        pairs = (
+            np.array([game["variant_win_credit"] for game in result.games])
+            .reshape(-1, 2)
+            .mean(axis=1)
+        )
+        report["win_credit_ci95"] = paired_interval(pairs, settings.seed)
         path = recorder.path / "comparison.json"
-        path.write_text(json.dumps(result.to_dict(), indent=2, allow_nan=False) + "\n")
+        path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         recorder.register_artifact(
             path, kind="checkpoint_comparison", progress={"evaluated_games": completed}
+        )
+        recorder.activity(
+            faceoff_message(
+                label,
+                completed,
+                report["variant_win_fraction"],
+                report["win_credit_ci95"],
+                report["control_minus_variant_margin"],
+            )
         )
     return recorder.path

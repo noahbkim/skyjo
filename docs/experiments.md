@@ -67,6 +67,13 @@ supports claims only about its completed measurements.
 
 ## Continuation and recording
 
+Follow a new run with `tail -f <run-directory>/activity.log`. The trainer writes
+game statistics after self-play, loss metrics after fitting, and tactical checks
+after validation. During generation it reports an ETA after five minutes and
+then hourly. For a multi-stage experiment, pass the same `--activity-log PATH`
+to the training and checkpoint-comparison commands. The warm-start recipe does
+this automatically and writes all stages to its experiment directory.
+
 To fit a fresh model on existing replay before self-play, set
 `replay.initial_dataset` and `training.prefit_steps`. The CP37 comparison
 requires a built [native backend](../native_backend/README.md) and the archived
@@ -118,8 +125,9 @@ Use structured results rather than terminal logs. Check status, actual budgets,
 artifact hashes, and execution revision before interpreting a comparison. A dirty
 Git revision alone cannot reconstruct the executed source.
 
-Read a run with `uv run python report_training.py RUN_DIR`. To follow new
-events in `RUN_DIR/activity.log`, use `uv run python watch_training.py RUN_DIR --follow`.
+Read a run with `uv run python report_training.py RUN_DIR`. For older runs
+that predate direct activity logging, `watch_training.py RUN_DIR --follow`
+can reconstruct the journal from their published artifacts.
 
 ## Findings
 

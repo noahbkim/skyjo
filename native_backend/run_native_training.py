@@ -13,6 +13,7 @@ def launch(
     runs_dir: Path,
     audit_dir: Path,
     inference_backend: InferenceBackend = InferenceBackend.NATIVE,
+    activity_log: Path | None = None,
     prepare_only: Annotated[
         bool,
         typer.Option(
@@ -49,7 +50,9 @@ def launch(
         native_actors(backend),
         restore_gate(config, audit_dir, inference_backend=backend),
     ):
-        result = selfplay_training.launch(config, runs_dir, repository=repository)
+        result = selfplay_training.launch(
+            config, runs_dir, repository=repository, activity_path=activity_log
+        )
     print(f"Completed training: {result.path}", flush=True)
     return result
 

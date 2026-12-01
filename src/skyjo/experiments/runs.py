@@ -15,6 +15,8 @@ import time
 import uuid
 from typing import Any, Self
 
+from .activity import append_activity, event_message
+
 
 def utc_now() -> str:
     return datetime.datetime.now(datetime.UTC).isoformat()
@@ -74,6 +76,7 @@ class RunRecorder:
         entrypoint: str,
         invocation: list[str],
         allow_dirty: bool = False,
+        activity_path: pathlib.Path | None = None,
     ) -> RunRecorder:
         provenance = git_provenance(repository, allow_dirty=allow_dirty)
         # Validate serializability before leaving a run directory behind.
@@ -85,6 +88,9 @@ class RunRecorder:
         path = root.resolve() / run_id
         manifest = {
             "run_id": run_id,
+            "activity_log": str(activity_path.resolve())
+            if activity_path
+            else "activity.log",
             "name": name,
             "created_at": utc_now(),
             "status": "running",
@@ -134,6 +140,11 @@ class RunRecorder:
         self.sequence += 1
         return event
 
+    def activity(self, message: str) -> None:
+        append_activity(
+            self.path / self.manifest.get("activity_log", "activity.log"), message
+        )
+
     def record_event(
         self,
         kind: str,
@@ -155,6 +166,13 @@ class RunRecorder:
                 "context": context or {},
             },
         )
+        if kind in {"started", "completed", "interrupted", "failed"}:
+            detail = event["context"].get("message", "")
+            self.activity(
+                f"{self.manifest.get('name', 'Run')} {kind} {detail}".rstrip()
+            )
+        elif message := event_message(event):
+            self.activity(message)
         self.last_progress = point
         return event
 

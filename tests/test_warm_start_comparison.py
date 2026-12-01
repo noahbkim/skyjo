@@ -127,6 +127,9 @@ def test_matched_game_counts_prefit_cost_and_reuse_when_control_added(
     assert len(cli.compare(**kwargs)) == len(calls) == 2
     paths = cli.compare(control_run=control, **kwargs)
     assert len(paths) == len(calls) == 6
+    activity = (kwargs["output"] / "activity.log").read_text()
+    assert activity.count("win credit") == 6
+    assert "95% CI" in activity
     summary = (tmp_path / "reports/paired-trajectory.md").read_text()
     assert "| 2 | 50.0 [50.0, 50.0] | 0.0 [0.0, 0.0] | 50.0 [50.0, 50.0] |" in summary
     assert (tmp_path / "reports/student-trajectory.md").is_file()

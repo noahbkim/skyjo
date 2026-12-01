@@ -14,12 +14,14 @@ def launch(
         ".runs"
     ),
     allow_dirty: typing.Annotated[bool, typer.Option("--allow-dirty")] = False,
+    activity_log: pathlib.Path | None = None,
 ) -> None:
     result = selfplay_training.launch(
         config,
         runs_dir,
         repository=pathlib.Path(__file__).resolve().parent,
         allow_dirty=allow_dirty,
+        activity_path=activity_log,
     )
     typer.echo(f"Run directory: {result.path}")
 

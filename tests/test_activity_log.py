@@ -125,3 +125,33 @@ def test_game_stats_appear_before_fit_and_only_once(tmp_path):
     log = write_activity_log(tmp_path).read_text()
     assert log.count("points/player-round 39.2") == 1
     assert log.index("CP8 training games") < log.index("CP8 complete")
+
+
+def test_fit_checkpoint_visible_while_faceoff_delays_loss_report(tmp_path):
+    event = {
+        "kind": "checkpoint_saved",
+        "timestamp": "2026-12-01T16:50:54Z",
+        "context": {"role": "periodic"},
+        "metrics": {},
+        "progress": {"iteration": 8, "optimizer_steps": 372294},
+    }
+    (tmp_path / "trajectory.jsonl").write_text(json.dumps(event) + "\n")
+    log = write_activity_log(tmp_path).read_text()
+    assert "CP8 fit finished and checkpoint saved | cumulative updates 372,294" in log
+    assert "CP8 complete" not in log
+
+
+def test_follow_restores_truncated_phase_line(tmp_path, monkeypatch):
+    (tmp_path / "trajectory.jsonl").touch()
+    status = tmp_path / "status.json"
+    status.write_text('{"status":"training"}')
+
+    def advance(_seconds):
+        (tmp_path / "activity.log").write_text("")
+        status.write_text('{"status":"completed"}')
+
+    monkeypatch.setattr("skyjo.analytics.activity_log.time.sleep", advance)
+    lines = write_activity_log(tmp_path, follow=True).read_text().splitlines()
+    assert len(lines) == 2
+    assert "Experiment training" in lines[0]
+    assert "Experiment completed" in lines[1]

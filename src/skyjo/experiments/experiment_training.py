@@ -42,26 +42,41 @@ class ObservationConfig:
 class GenerationProgress:
     """One completion summary, with optional timed updates when interval > 0."""
 
-    def __init__(self, total_games: int, interval: float):
+    def __init__(self, total_games: int, interval: float, *, activity=None):
         self.total_games = total_games
         self.interval = interval
         self.started = time.perf_counter()
-        self.next_report = self.started + interval
+        self.activity = activity
+        self.next_activity = self.started + 300 if activity else math.inf
+        self.next_report = self.started + interval if interval else math.inf
         self.games = 0
         self.decisions = 0
 
     def wait_seconds(self) -> float | None:
-        if self.interval == 0:
-            return None
-        return max(0, self.next_report - time.perf_counter())
+        due = min(self.next_report, self.next_activity)
+        return None if due == math.inf else max(0, due - time.perf_counter())
 
     def report(self, *, final: bool = False) -> None:
         now = time.perf_counter()
-        if not final and (self.interval == 0 or now < self.next_report):
+        if not final and now < min(self.next_report, self.next_activity):
             return
         elapsed = max(now - self.started, 1e-9)
         rate = self.games / elapsed
         eta = f"{(self.total_games - self.games) / rate:.1f}s" if rate else "unknown"
+        if self.activity and (final or now >= self.next_activity):
+            remaining = (
+                f"~{round((self.total_games - self.games) / rate / 60)}m"
+                if rate
+                else "pending"
+            )
+            ending = "generation complete" if final else f"ETA {remaining}"
+            self.activity(
+                f"Self-play | {self.games:,}/{self.total_games:,} games | "
+                f"{rate:.3f} games/s | {self.decisions / elapsed:.1f} decisions/s | {ending}"
+            )
+            self.next_activity = now + 3600
+        if not final and now < self.next_report:
+            return
         logger.info(
             "[SELF-PLAY] %s/%s games in %.1fs | %.3f games/s | %.1f decisions/s | ETA %s%s",
             self.games,

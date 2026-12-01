@@ -8,7 +8,9 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from skyjo.analytics.comparisons import paired_interval
 from skyjo.experiments import evaluation, runs
+from skyjo.experiments.activity import append_activity, faceoff_message
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.learning.checkpoint import decode_checkpoint
 from skyjo.search.configuration import SearchConfig
@@ -104,22 +106,13 @@ def _pair_credits(games: list[dict], seed_count: int, seed: int) -> np.ndarray:
     return np.array(scores)
 
 
-def _interval(scores: np.ndarray, seed: int) -> list[float]:
-    # Pair credits and their paired differences have few distinct values.
-    values, counts = np.unique(scores, return_counts=True)
-    draws = np.random.default_rng(seed).multinomial(
-        len(scores), counts / len(scores), size=10_000
-    )
-    return np.quantile(draws @ values / len(scores), [0.025, 0.975]).tolist()
-
-
 def _trajectory(
     credits: dict[int, dict[str, np.ndarray]], student, control, *, seed: int
 ) -> str:
     """Summarize strength and within-seed change from the post-prefit starting point."""
 
     def estimate(values):
-        low, high = _interval(values, seed)
+        low, high = paired_interval(values, seed)
         return f"{100 * values.mean():.1f} [{100 * low:.1f}, {100 * high:.1f}]"
 
     lines = [
@@ -180,7 +173,7 @@ def _trajectory(
     return "\n".join(lines) + "\n"
 
 
-def _match(path, protocol, settings, evaluate_checkpoints):
+def _match(path, protocol, settings, evaluate_checkpoints, activity_path):
     if path.exists():
         report = json.loads(path.read_text())
         if report["protocol"] != protocol:
@@ -194,6 +187,8 @@ def _match(path, protocol, settings, evaluate_checkpoints):
         protocol["added_games_per_arm"],
         2 * settings.seed_count,
     )
+    label = f"Faceoff {protocol['matchup']} at {protocol['added_games_per_arm']:,} added games"
+    append_activity(activity_path, f"{label} started | {2 * settings.seed_count} games")
     report = evaluate_checkpoints(settings).to_dict()
     for role in ("variant", "control"):
         if report["checkpoints"][role]["sha256"] != protocol[role]["sha256"]:
@@ -201,7 +196,7 @@ def _match(path, protocol, settings, evaluate_checkpoints):
                 f"Checkpoint changed while evaluating {protocol['matchup']}"
             )
     credits = _pair_credits(report["games"], settings.seed_count, settings.seed)
-    report["win_credit_ci95"] = _interval(credits, settings.seed)
+    report["win_credit_ci95"] = paired_interval(credits, settings.seed)
     report["protocol"] = protocol
     # Publish a complete result once, including when two manual invocations overlap.
     with TemporaryDirectory(dir=path.parent) as staging:
@@ -210,7 +205,17 @@ def _match(path, protocol, settings, evaluate_checkpoints):
         try:
             path.hardlink_to(staged)
         except FileExistsError:
-            return _match(path, protocol, settings, evaluate_checkpoints)
+            return _match(path, protocol, settings, evaluate_checkpoints, activity_path)
+    append_activity(
+        activity_path,
+        faceoff_message(
+            label,
+            len(report["games"]),
+            float(credits.mean()),
+            report["win_credit_ci95"],
+            report.get("control_minus_variant_margin"),
+        ),
+    )
     return credits
 
 
@@ -224,6 +229,7 @@ def compare_milestones(
     backend: str = "native",
     seed_count: int = 64,
     seed: int = 20261130,
+    activity_path: Path | None = None,
     workers: int = 8,
 ) -> list[Path]:
     """Write one reusable report with raw full games for each prescribed matchup."""
@@ -279,7 +285,11 @@ def compare_milestones(
             }
             path = output / f"{added:08d}-{name}.json"
             credits[added][name] = _match(
-                path, protocol, settings, evaluate_checkpoints
+                path,
+                protocol,
+                settings,
+                evaluate_checkpoints,
+                activity_path or output / "activity.log",
             )
             paths.append(path)
     summary = output / ("paired-trajectory.md" if control else "student-trajectory.md")

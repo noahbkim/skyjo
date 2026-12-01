@@ -311,6 +311,8 @@ def train_self_play(
 
             generation = state.snapshot
             started = time.perf_counter()
+            if recorder:
+                recorder.activity(f"CP{iteration} self-play started")
             generated = generate_iteration(
                 pool,
                 total_games=settings.generation.games_per_iteration,
@@ -324,6 +326,7 @@ def train_self_play(
                     },
                 },
                 progress_interval_seconds=observations.progress_interval_seconds,
+                activity=recorder.activity if recorder else None,
             )
             timings["generation"] = time.perf_counter() - started
 
@@ -352,6 +355,10 @@ def train_self_play(
                 )
             timings["replay_save"] = time.perf_counter() - started
 
+            if recorder:
+                recorder.activity(
+                    f"CP{iteration} fitting | {prepared.training_positions:,} fresh positions | {len(training_data_buffer):,} in replay"
+                )
             trained = train.train_iteration(
                 learner,
                 training_data_buffer,
@@ -371,6 +378,13 @@ def train_self_play(
                 batch_size=training_config.batch_size,
             )
 
+            recording.training(
+                state,
+                trained,
+                new_positions=prepared.training_positions,
+                replay_positions=len(training_data_buffer),
+                replay_artifact=artifacts.replay_artifact,
+            )
             if trained.gradient_scales:
                 state = dataclasses.replace(state, diagnostic_done=True)
 
@@ -417,6 +431,7 @@ def train_self_play(
             is_final = budget.stop_reason(iteration - initial_iteration) is not None
             if observations.concepts_due(iteration, iteration if is_final else -1):
                 concepts = evaluate_concepts()
+                recording.concepts(state, concepts)
                 last_concepts = iteration
             timings["validation"] = time.perf_counter() - started
             started = time.perf_counter()
@@ -437,15 +452,6 @@ def train_self_play(
             recording.save_rounds(state, prepared, generation)
             timings["round_save"] = time.perf_counter() - started
 
-            recording.training(
-                state,
-                trained,
-                new_positions=prepared.training_positions,
-                replay_positions=len(training_data_buffer),
-                replay_artifact=artifacts.replay_artifact,
-            )
-            if concepts is not None:
-                recording.concepts(state, concepts)
             timings["iteration"] = time.perf_counter() - iteration_started
             for phase, seconds in timings.items():
                 phase_totals[f"time/{phase}_seconds"] = (
@@ -511,6 +517,7 @@ def launch(
     *,
     repository: pathlib.Path,
     allow_dirty: bool = False,
+    activity_path: pathlib.Path | None = None,
 ) -> TrainingRunResult:
     """Start one independent fresh or checkpoint-initialized recorded run."""
     invocation_started = time.perf_counter()
@@ -552,6 +559,7 @@ def launch(
         input_bytes=input_bytes,
         configuration=resolved,
         entrypoint="distributed_main.py:launch",
+        activity_path=activity_path,
         invocation=[
             "--config",
             str(config),

@@ -95,3 +95,12 @@ def summarize(completed, control):
         "averages": averages,
         "interpretation": "Fixed-replay learning, not playing strength. Steps are matched; exposure and compute may differ. Weighted totals across different objectives are not rankings.",
     }
+
+
+def paired_interval(scores: np.ndarray, seed: int) -> list[float]:
+    # Pair credits and their paired differences have few distinct values.
+    values, counts = np.unique(scores, return_counts=True)
+    draws = np.random.default_rng(seed).multinomial(
+        len(scores), counts / len(scores), size=10_000
+    )
+    return np.quantile(draws @ values / len(scores), [0.025, 0.975]).tolist()

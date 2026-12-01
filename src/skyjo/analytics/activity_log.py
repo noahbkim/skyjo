@@ -11,14 +11,14 @@ from datetime import datetime
 from pathlib import Path
 
 from skyjo.analytics.training_status import read_events, resolve_training_run
-
-
-def _fields(values: dict, specs: tuple) -> str:
-    return " | ".join(
-        f"{label} {values[key]:{fmt}}"
-        for key, label, fmt in specs
-        if values.get(key) is not None
-    )
+from skyjo.experiments.activity import (
+    event_message,
+    faceoff_message,
+    game_message,
+)
+from skyjo.experiments.activity import (
+    fields as _fields,
+)
 
 
 def _duration(seconds: float) -> str:
@@ -28,88 +28,39 @@ def _duration(seconds: float) -> str:
 
 def trajectory_lines(path: Path):
     published_generations = set()
-    for event in read_events(path)[0]:
+    events, _ = read_events(path)
+    fits_reported = {
+        e["progress"]["iteration"] for e in events if e["kind"] == "training"
+    }
+    for event in events:
         kind, metrics, progress = event["kind"], event["metrics"], event["progress"]
         cp = progress.get("iteration")
         when = datetime.fromisoformat(event["timestamp"])
-        if kind == "training":
+        if (
+            kind == "checkpoint_saved"
+            and event.get("context", {}).get("role") in {"periodic", "final"}
+            and cp not in fits_reported
+        ):
             yield (
                 when,
-                f"CP{cp} fit | "
-                + _fields(
-                    metrics,
-                    (
-                        ("loss/total_loss", "loss", ".3f"),
-                        ("loss/policy_loss", "policy CE", ".3f"),
-                        ("policy/all/target_kl", "policy KL", ".3f"),
-                        ("loss/outcome_value_loss", "value MSE", ".3f"),
-                        ("loss/round_raw_score_mae_points", "score MAE", ".2f"),
-                        ("training/optimizer_steps", "updates", ","),
-                        ("training/learn_rate_end", "end LR", "g"),
-                    ),
-                ),
-            )
-        elif kind == "concept_checks":
-            yield (
-                when,
-                (
-                    f"CP{cp} heuristics | target actions "
-                    f"{metrics['target_action_matches']}/{metrics['example_count']} | "
-                    + _fields(
-                        metrics,
-                        (
-                            ("mean_target_probability", "target probability", ".1%"),
-                            ("heuristic_value_mse", "heuristic value MSE", ".3f"),
-                        ),
-                    )
-                ),
-            )
-        elif kind == "iteration_completed":
-            yield (
-                when,
-                f"CP{cp} complete | "
+                f"CP{cp} fit finished and checkpoint saved | "
                 + _fields(
                     progress,
                     (
                         ("generated_games", "cumulative games", ","),
                         ("optimizer_steps", "cumulative updates", ","),
                     ),
-                )
-                + " | "
-                + _fields(metrics, (("replay/positions", "positions in replay", ","),)),
-            )
-        if kind == "generation_completed":
-            generation = event["context"]["generation_iteration"]
-            published_generations.add(generation)
-        elif kind == "iteration_completed" and cp not in published_generations:
-            generation = cp  # Older trainers publish the cohort only after fitting.
-        else:
-            generation = None
-        if generation is not None:
-            yield (
-                when,
-                f"CP{generation} training games (pre-fit actor) | "
-                + _fields(
-                    metrics,
-                    (
-                        ("generation/games", "games", ","),
-                        ("round/score/mean", "points/player-round", ".1f"),
-                        ("round/clears/mean", "clears/player-round", ".3f"),
-                        ("round/no_progress_rate", "stalled rounds", ".1%"),
-                        ("round/turns/mean", "turns/round", ".1f"),
-                        ("game/rounds/mean", "rounds/game", ".2f"),
-                        ("game_mean/game_length", "decisions/game", ".0f"),
-                        ("action/take/rate", "take", ".1%"),
-                        ("action/flip/rate", "flip", ".1%"),
-                        ("action/replace_face_down/rate", "replace hidden", ".1%"),
-                    ),
                 ),
             )
+        elif message := event_message(event):
+            yield when, message
+        if kind == "generation_completed":
+            published_generations.add(event["context"]["generation_iteration"])
+        elif kind == "iteration_completed" and cp not in published_generations:
+            yield when, game_message(cp, metrics)
         elif kind in {"started", "completed", "failed", "interrupted"}:
             detail = event.get("context", {}).get("message", "")
             yield when, f"Training {kind} {detail}".rstrip()
-        elif message := event.get("context", {}).get("activity_message"):
-            yield when, f"{kind} | {message}"
 
 
 _PROGRESS = re.compile(
@@ -183,11 +134,12 @@ def replay_lines(path: Path):
 
 
 def _match(label: str, paired: dict) -> str:
-    low, high = paired["win_credit_ci95"]
-    return (
-        f"{label} | {paired['games']:,} games | win credit {paired['variant_win_credit']:.1%}"
-        f" (95% CI {low:.1%}–{high:.1%}) | point advantage "
-        f"{paired['control_minus_variant_points']:+.1f}"
+    return faceoff_message(
+        label,
+        paired["games"],
+        paired["variant_win_credit"],
+        paired["win_credit_ci95"],
+        paired["control_minus_variant_points"],
     )
 
 
@@ -298,6 +250,11 @@ def write_activity_log(
     # An explicitly selected child may share a controller with other runs.
     # Only join external results when the caller selected the experiment root.
     root = run if path.resolve() in (run, run / "trajectory.jsonl") else path.resolve()
+    manifest = run / "run.json"
+    if manifest.exists() and (
+        native_path := json.loads(manifest.read_text()).get("activity_log")
+    ):
+        return run / native_path
     output = root / "activity.log"
     signatures = {}
     with output.open("a+b") as stream:
@@ -306,14 +263,23 @@ def write_activity_log(
         except BlockingIOError as error:
             raise RuntimeError(f"An observer already owns {output}") from error
         stream.seek(0)
-        seen = set()
+        published = {}
         for record in stream:
             if record.endswith(b"\n"):
-                seen.add(record.decode())
+                published[record] = None
             else:
                 # A killed writer may have stopped even halfway through a UTF-8 character.
                 stream.truncate(stream.tell() - len(record))
+        last_size = stream.tell()
         while True:
+            # A reader can save an older copy over the journal while following it.
+            # Restore missing lines, including transient phase changes.
+            if output.stat().st_size < last_size:
+                stream.seek(0)
+                existing = set(stream)
+                for record in published:
+                    if record not in existing:
+                        stream.write(record)
             finished = _finished(root, run)
             entries = []
             for source, render in (*_sources(root, run), *extra_sources):
@@ -326,10 +292,12 @@ def write_activity_log(
                     signatures[source, render] = signature
             for when, message in sorted(entries, key=lambda entry: entry[0]):
                 line = f"{when.astimezone():%Y-%m-%d %H:%M:%S %Z}  {' '.join(message.splitlines())}\n"
-                if line not in seen:
-                    stream.write(line.encode())
-                    seen.add(line)
+                record = line.encode()
+                if record not in published:
+                    stream.write(record)
+                    published[record] = None
             stream.flush()
+            last_size = stream.tell()
             if finished or not follow:
                 return output
             time.sleep(30)
