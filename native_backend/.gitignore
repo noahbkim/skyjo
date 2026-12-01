@@ -9,3 +9,4 @@ build/
 *.dSYM/
 .ruff_cache/
 runs/
+/results/
