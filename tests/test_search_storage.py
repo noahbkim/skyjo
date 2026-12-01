@@ -5,11 +5,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from helpers import result_digest
 from test_action_symmetry import board_state, with_slack
 from test_mcts_symmetry import FixedEvaluator
 
 from skyjo.engine import game
-from skyjo.experiments.search_performance import result_digest
 from skyjo.experiments.search_strategy_benchmark import load_cases
 from skyjo.search import mcts, runner
 from skyjo.search.configuration import resolve_components

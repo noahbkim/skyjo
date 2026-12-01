@@ -29,7 +29,6 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "scipy>=1.11",
     "hypothesis>=6.156.1",
     "jupyter>=1.1.1",
     "matplotlib>=3.10.3",

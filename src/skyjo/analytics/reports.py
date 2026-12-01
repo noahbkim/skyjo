@@ -148,39 +148,3 @@ def terminal_sampling_report(report: dict) -> str:
         "",
     ]
     return "\n".join(lines)
-
-
-def symmetry_benchmark_report(report: dict) -> str:
-    lines = [
-        "# Symmetric-action MCTS speed benchmark",
-        "",
-        (
-            "Throughput ratios above one favor grouping; fixed simulation counts "
-            "measure speed rather than playing strength. Cohorts remain separate."
-        ),
-        "",
-        "| Cohort | Evaluator | Visits | Off total s | On total s | Throughput on/off | Off p95 ms | On p95 ms |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ]
-    for row in report["timing_summary"]:
-        if row["phase"] != "all":
-            continue
-        off, on = row["off"], row["on"]
-        lines.append(
-            f"| {row['cohort']} | {row['evaluator']} | {row['iterations']} "
-            f"| {off['total_seconds']:.3f} | {on['total_seconds']:.3f} "
-            f"| {row['throughput_ratio_on_over_off']:.3f} "
-            f"| {off['p95_ms']:.3f} | {on['p95_ms']:.3f} |"
-        )
-    lines += [
-        "",
-        *[f"- {limit}" for limit in report["limitations"]],
-        "",
-        (
-            "Artifacts: [full report](report.json), [sources](sources.json), "
-            "and registered raw timings/diagnostics retain phase summaries, "
-            "node and inference counts, selected positions and input hashes."
-        ),
-        "",
-    ]
-    return "\n".join(lines)

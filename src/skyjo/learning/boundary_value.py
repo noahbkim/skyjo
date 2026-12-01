@@ -47,7 +47,6 @@ class FitResult:
     best_epoch: int
     optimizer_steps: int
     training_seconds: float
-    best_step: int | None = None
 
 
 def _matrix(values: np.ndarray, name: str) -> np.ndarray:
@@ -91,8 +90,6 @@ def fit_model(
     learn_rate: float = 0.003,
     weight_decay: float = 0.0001,
     hidden_width: int = 32,
-    max_updates: int | None = None,
-    validation_interval: int = 100,
 ) -> FitResult:
     """Fit with soft-target CE; restore the epoch with least validation MSE.
 
@@ -109,23 +106,6 @@ def fit_model(
         raise ValueError("training and validation rows must be disjoint")
     if epochs < 1 or batch_size < 1 or learn_rate <= 0 or weight_decay < 0:
         raise ValueError("invalid optimizer or training budget settings")
-    if max_updates is not None:
-        if max_updates < 1 or validation_interval < 1:
-            raise ValueError("update budget and validation interval must be positive")
-        return _fit_updates(
-            scores,
-            targets,
-            train_indices,
-            validation_indices,
-            kind=kind,
-            seed=seed,
-            hidden_width=hidden_width,
-            batch_size=batch_size,
-            learn_rate=learn_rate,
-            weight_decay=weight_decay,
-            max_updates=max_updates,
-            validation_interval=validation_interval,
-        )
 
     start = perf_counter()
     history = []
@@ -193,78 +173,6 @@ def fit_model(
         optimizer_steps=optimizer_steps,
         training_seconds=perf_counter() - start,
     )
-
-
-def _fit_updates(
-    scores,
-    targets,
-    train_indices,
-    validation_indices,
-    *,
-    kind,
-    seed,
-    hidden_width,
-    batch_size,
-    learn_rate,
-    weight_decay,
-    max_updates,
-    validation_interval,
-) -> FitResult:
-    """Fixed update budget with an RNG independent of model initialization."""
-    start = perf_counter()
-    inputs = torch.from_numpy(scores)
-    labels = torch.from_numpy(targets)
-    rng = np.random.default_rng(seed)
-    history = []
-    best_loss, best_step, best_state = float("inf"), 0, None
-    with torch.random.fork_rng(devices=[]):
-        torch.random.default_generator.manual_seed(seed)
-        model = BoundaryValueModel(kind, scores.shape[1], hidden_width)
-        optimizer = torch.optim.Adam(
-            model.parameters(), lr=learn_rate, weight_decay=weight_decay
-        )
-        total_loss, interval_updates = 0.0, 0
-        for step in range(max_updates + 1):
-            if step:
-                model.train()
-                indices = rng.choice(train_indices, size=batch_size, replace=True)
-                loss = (
-                    -(labels[indices] * model.logits(inputs[indices]).log_softmax(-1))
-                    .sum(-1)
-                    .mean()
-                )
-                optimizer.zero_grad(set_to_none=True)
-                loss.backward()
-                optimizer.step()
-                total_loss += loss.item()
-                interval_updates += 1
-            if step % validation_interval == 0 or step == max_updates:
-                model.eval()
-                with torch.no_grad():
-                    mse = (
-                        (model(inputs[validation_indices]) - labels[validation_indices])
-                        .square()
-                        .mean()
-                        .item()
-                    )
-                history.append(
-                    {
-                        "step": step,
-                        "validation_mse": mse,
-                        "train_cross_entropy": total_loss / interval_updates
-                        if interval_updates
-                        else None,
-                    }
-                )
-                total_loss, interval_updates = 0.0, 0
-                if mse < best_loss:
-                    best_loss, best_step = mse, step
-                    best_state = {
-                        name: value.detach().clone()
-                        for name, value in model.state_dict().items()
-                    }
-        model.load_state_dict(best_state)
-    return FitResult(model, history, 0, max_updates, perf_counter() - start, best_step)
 
 
 def predict(model: BoundaryValueModel, scores: np.ndarray) -> np.ndarray:

@@ -286,341 +286,54 @@ def _labeled_matches(report: dict):
         yield labels.get(match.get("baseline_run"), fallback), match
 
 
-def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
-    return [
-        "| " + " | ".join(headers) + " |",
-        "| " + " | ".join("---" for _ in headers) + " |",
-        *["| " + " | ".join(row) + " |" for row in rows],
-        "",
-    ]
-
-
 def render_markdown(report: dict) -> str:
-    history, latest = report["history"], report["latest"]
+    history = report["history"]
     lines = [
-        "# Training status",
+        f"# Training status for {Path(history['run']).name}",
         "",
-        f"Snapshot: {report['observed_at']}",
-        "",
-        f"Run: `{history['run']}`",
-        "",
-    ]
-    status = report["status"]
-    lines += [
-        f"Controller's recorded phase: **{status.get('status', 'unreported')}**. Phase timestamps are not heartbeats; this report does not probe process liveness.",
-        "",
+        report["observed_at"],
     ]
     if history["partial_trailing_record"]:
-        lines += [
-            "An unfinished final trajectory record was excluded from this live snapshot.",
-            "",
-        ]
-    if not latest:
-        return "\n".join(lines + ["No completed training iteration yet.", ""])
-    p, g, train = latest["progress"], latest["games"], latest["training"]
-    initial = history["initial_progress"]
-    initial_concepts = history["initial_concepts"]
-    capacity = history["config"].get("replay", {}).get("capacity")
-    lines += [
-        f"Completed **CP{p['iteration']}** at {latest['completed_at']}: **{p['generated_games']:,} cumulative games**, **{p['generated_positions']:,} positions**, **{p['optimizer_steps']:,} optimizer updates**.",
-        "",
-        f"This run segment generated {_number(report['overall']['generation/games'], 0)} games in {_number(p.get('elapsed_seconds', 0) / 3600, 2)} recorded hours. Initial counters: {initial.get('generated_games', 'unknown')} games, {initial.get('optimizer_steps', 'unknown')} updates.",
-        "",
-        f"Replay: {_number(g.get('replay/positions'), 0)} / {_number(capacity, 0)} positions; free disk: {report['disk_free_bytes'] / 2**30:.2f} GiB.",
-        "",
-        f"Recent cycle throughput: {_number(report['recent']['cycle_games_per_hour'], 0)} games/hour; generation only: {_number(report['recent']['generation_games_per_hour'], 0)} games/hour.",
-        "",
-    ]
-    for key in ("training_soft_deadline_estimate", "total_soft_deadline_estimate"):
-        if key in report["launch"]:
-            lines += [f"{key.replace('_', ' ')}: {report['launch'][key]}.", ""]
-    if report["full_replay_staging_bytes"]:
-        lines += [
-            f"Full replay staging alone: {report['full_replay_staging_bytes'] / 2**30:.2f} GiB (run-specific safety reserve is additional).",
-            "",
-        ]
-    lines += [
-        "## Loss and concept trajectory",
-        "",
-        "Losses are means during fitting to a changing replay distribution. Concepts are ten hand-written heuristic cases, not a held-out gameplay loss or strength estimate.",
-        "",
-    ]
-    if initial_concepts:
-        lines += [
-            f"Initial CP{initial.get('iteration')}: {initial_concepts.get('target_action_matches', '—')}/{initial_concepts.get('example_count', '—')} concept hits; target probability {_number(initial_concepts.get('mean_target_probability'))}; heuristic value MSE {_number(initial_concepts.get('heuristic_value_mse'))}.",
-            "",
-        ]
-    table = []
-    for row in history["rows"]:
-        progress, training, concepts = row["progress"], row["training"], row["concepts"]
-        table.append(
-            [
-                str(progress["iteration"]),
-                f"{progress['generated_games']:,}",
-                _number(progress.get("elapsed_seconds", 0) / 3600, 2),
-                *[
-                    _number(training.get(key))
-                    for key in (
-                        "loss/total_loss",
-                        "loss/outcome_value_loss",
-                        "loss/policy_loss",
-                        "policy/all/target_kl",
-                    )
-                ],
-                _number(training.get("loss/round_raw_score_mae_points"), 2),
-                f"{concepts.get('target_action_matches', '—')}/{concepts.get('example_count', '—')}",
-                _number(concepts.get("mean_target_probability")),
-                _number(concepts.get("heuristic_value_mse")),
-            ]
-        )
-    lines += _table(
-        [
-            "CP",
-            "Games",
-            "Hours",
-            "Total",
-            "Value MSE",
-            "Policy CE",
-            "Target KL",
-            "Score MAE",
-            "Concept hits",
-            "Target P",
-            "Concept MSE",
-        ],
-        table,
-    )
-    lines += [
-        f"Latest LR: {_number(train.get('training/learn_rate_start'), 6)} → {_number(train.get('training/learn_rate_end'), 6)}; realized replay ratio {_number(train.get('training/replay_ratio'))}.",
-        "",
-    ]
-    lines += [
-        "## Generated-game trajectory",
-        "",
-        "Rows describe the cohort generated before that checkpoint's fit. Points and clears are per player-round; take uses draw/take decisions, flip is conditional on drawing, hidden replacement share uses all replacements. Lower points or more clears do not establish stronger play.",
-        "",
-    ]
-    table = []
-    for row in history["rows"]:
-        s = summarize_window([row])
-        table.append(
-            [
-                str(row["progress"]["iteration"]),
-                f"{row['progress']['generated_games']:,}",
-                *[
-                    _number(s.get(key), digits)
-                    for key, digits in (
-                        ("round/score/mean", 2),
-                        ("round/clears/mean", 3),
-                        ("round/turns/mean", 1),
-                    )
-                ],
-                *[
-                    _number(100 * s[key] if s[key] is not None else None, 1)
-                    for key in (
-                        "round/no_progress_rate",
-                        "action/take/rate",
-                        "action/flip/rate",
-                        "hidden_replacement_share",
-                    )
-                ],
-            ]
-        )
-    lines += _table(
-        [
-            "CP after fit",
-            "Games so far",
-            "Points",
-            "Clears",
-            "Turns/round",
-            "No-progress %",
-            "Take %",
-            "Flip %",
-            "Hidden repl. %",
-        ],
-        table,
-    )
-    lines += [
-        "## Game length",
-        "",
-        "Turns count one player's completed draw/take-and-place/flip turn; decisions count the separate search/action steps, including initial reveals. Both include all players. Generation seconds/game is batch wall time divided by games, not one game's elapsed latency under concurrency.",
-        "",
-    ]
-    lines += _table(
-        [
-            "CP after fit",
-            "Rounds/game",
-            "Turns/game",
-            "Decisions/game",
-            "Generation s/game (amortized)",
-        ],
-        [
-            [
-                str(row["progress"]["iteration"]),
-                *[
-                    _number(summary[key], digits)
-                    for key, digits in (
-                        ("rounds_per_game", 2),
-                        ("turns_per_game", 1),
-                        ("decisions_per_game", 1),
-                        ("generation_seconds_per_game_amortized", 2),
-                    )
-                ],
-            ]
-            for row in history["rows"]
-            for summary in [summarize_window([row])]
-        ],
-    )
-    lines += [
-        f"Pooled recent window: CP{report['recent']['iterations'][0]}–CP{report['recent']['iterations'][-1]} ({_number(report['recent']['generation/games'], 0)} games). Means use their original denominators; fit losses use optimizer-step weights.",
-        "",
-    ]
+        lines.append("The last trajectory record is still being written.")
+    latest = report["latest"]
+    if latest is None:
+        return "\n".join([*lines, "", "No completed training iteration yet.", ""])
+
+    progress = latest["progress"]
     recent = report["recent"]
-    lines += _table(
-        ["Recent pooled metric", "Value"],
-        [
-            [label, _number(recent[key])]
-            for label, key in (
-                ("Rounds / game", "rounds_per_game"),
-                ("Turns / game (all players)", "turns_per_game"),
-                ("Decisions / game", "decisions_per_game"),
-                ("Points / player-round", "round/score/mean"),
-                ("Clears / player-round", "round/clears/mean"),
-                ("No-progress fraction", "round/no_progress_rate"),
-                ("Take fraction", "action/take/rate"),
-                ("Flip fraction after drawing", "action/flip/rate"),
-                ("Hidden replacement share", "hidden_replacement_share"),
-                ("Fit value MSE", "loss/outcome_value_loss"),
-                ("Fit policy target KL", "policy/all/target_kl"),
-            )
-        ],
-    )
-    if report["matched_games"]:
-        lines += [
-            "## Earlier runs at matched game counts",
-            "",
-            "These are post-fit checkpoint diagnostics. Replay targets and LR phases differ; loss differences are not controlled holdout comparisons. Actual time also includes backend differences. No strength estimate is inferred.",
-            "",
-        ]
-        table = []
-        for label, match in _labeled_matches(report):
-            a, b = match["current"], match["baseline"]
-            table.append(
-                [
-                    label,
-                    f"{match['generated_games']:,}",
-                    f"CP{a['progress']['iteration']} / CP{b['progress']['iteration']}",
-                    f"{a['progress']['optimizer_steps']:,} / {b['progress']['optimizer_steps']:,}",
-                    f"{_number(a['training'].get('policy/all/target_kl'))} / {_number(b['training'].get('policy/all/target_kl'))}",
-                    f"{a['concepts'].get('target_action_matches', '—')} / {b['concepts'].get('target_action_matches', '—')}",
-                    f"{_number(a['concepts'].get('heuristic_value_mse'))} / {_number(b['concepts'].get('heuristic_value_mse'))}",
-                ]
-            )
-        lines += _table(
-            [
-                "Baseline run",
-                "Games",
-                "Current / baseline CP",
-                "Updates",
-                "Target KL",
-                "Concept hits",
-                "Concept MSE",
-            ],
-            table,
-        )
-    if report["concept_cases"]:
-        lines += ["## Latest concept details", ""]
-        lines += _table(
-            ["Case", "Target P", "Hit", "Value: player 0", "Heuristic target"],
-            [
-                [
-                    c["name"],
-                    _number(c["target_probability"]),
-                    str(c["target_action_match"]),
-                    _number(c["value"][0]),
-                    _number(c["value_target"][0]),
-                ]
-                for c in report["concept_cases"]
-            ],
-        )
-    faceoffs = report["faceoff_summary"]
-    if faceoffs:
-        lines += [
-            f"Faceoff summary available: `{report['root']}/native-strength-faceoffs/summary.json` (status: {faceoffs.get('status', 'unreported')}). Consult that evidence for strength and confidence intervals.",
-            "",
-        ]
-    else:
-        lines += [
-            "No production full-search faceoff summary exists in this experiment yet; no playing-strength trajectory or confidence interval is available from these training metrics.",
-            "",
-        ]
-    if report["log_tail"]:
-        lines += [
-            f"Training console last modified: {report['log_modified_at']}. Worker completions arrive in batches; short-window ETAs can be misleading.",
-            "",
-            "```text",
-            *report["log_tail"],
-            "```",
-            "",
-        ]
-    return "\n".join(lines)
-
-
-def save_plot(report: dict, output: Path) -> None:
-    """Optional static diagnostic plot; matplotlib is imported only on request."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    panels = [
-        ("games", "game_mean/game_length", "Search/action decisions per game"),
-        ("games", "game/rounds/mean", "Rounds per game"),
-        ("games", "round/score/mean", "Self-play points / player-round"),
-        ("games", "round/clears/mean", "Self-play clears / player-round"),
-        ("games", "round/no_progress_rate", "No-progress ending fraction"),
-        ("games", "action/take/rate", "Take fraction of draw/take decisions"),
-        ("training", "loss/outcome_value_loss", "Replay training value MSE"),
-        ("training", "policy/all/target_kl", "Replay policy target KL"),
-        ("concepts", "mean_target_probability", "Heuristic concept target probability"),
-        ("concepts", "heuristic_value_mse", "Heuristic concept value MSE"),
+    lines += [
+        "",
+        f"CP{progress['iteration']} completed at {latest['completed_at']}.",
+        (
+            f"{progress['generated_games']:,} cumulative games, "
+            f"{_number(progress.get('generated_positions'), 0)} positions, "
+            f"{_number(progress.get('optimizer_steps'), 0)} optimizer updates."
+        ),
+        "",
+        (
+            f"Over the last {len(recent['iterations'])} completed iterations, "
+            f"{_number(recent['cycle_games_per_hour'], 1)} games/hour including fitting "
+            f"and {_number(recent['generation_games_per_hour'], 1)} during self-play."
+        ),
+        (
+            f"Replay fit value MSE {_number(recent['loss/outcome_value_loss'])}, "
+            f"policy target KL {_number(recent['policy/all/target_kl'])}."
+        ),
     ]
-    fig, axes = plt.subplots(5, 2, figsize=(12, 15), constrained_layout=True)
-    series = {"Current": report["history"]["rows"]}
-    for label, match in _labeled_matches(report):
-        series.setdefault(f"Baseline: {label}", []).append(match["baseline"])
-    legend = {}
-    for ax, (section, key, title) in zip(axes.flat, panels):
-        for index, (label, rows) in enumerate(series.items()):
-            points = [
-                (r["progress"]["generated_games"] / 1000, r[section][key])
-                for r in rows
-                if key in r[section]
-            ]
-            if points:
-                x, y = zip(*points)
-                (line,) = ax.plot(
-                    x,
-                    y,
-                    "o-",
-                    markersize=3.5,
-                    linewidth=1.5,
-                    label=label,
-                    color=f"C{index % 10}",
-                )
-                legend[label] = line
-        ax.set(title=title, xlabel="Cumulative generated games (thousands)")
-        ax.grid(alpha=0.2)
-        ax.spines[["top", "right"]].set_visible(False)
-    fig.legend(
-        legend.values(),
-        legend.keys(),
-        loc="outside lower center",
-        ncols=2,
-        frameon=False,
-    )
-    fig.suptitle(
-        "Learning diagnostics — not playing strength\nGenerated cohorts precede each fit; training targets change; concepts are ten heuristic cases",
-        fontsize=12,
-    )
-    fig.savefig(output, dpi=145)
-    plt.close(fig)
+    # Show the most recent equal-experience comparison for each baseline.
+    matches = dict(_labeled_matches(report))
+    if matches:
+        lines += [
+            "",
+            "| Baseline | Games | Current / baseline checkpoint | Current / baseline fit target KL |",
+            "| --- | ---: | --- | --- |",
+        ]
+        for label, match in matches.items():
+            current, baseline = match["current"], match["baseline"]
+            lines.append(
+                f"| {label} | {match['generated_games']:,} | "
+                f"CP{current['progress']['iteration']} / CP{baseline['progress']['iteration']} | "
+                f"{_number(current['training'].get('policy/all/target_kl'))} / "
+                f"{_number(baseline['training'].get('policy/all/target_kl'))} |"
+            )
+    return "\n".join([*lines, ""])

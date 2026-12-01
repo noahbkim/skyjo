@@ -18,7 +18,7 @@ def experiment(
     runs_dir: Annotated[Path, typer.Option("--runs-dir")] = Path(".runs"),
     allow_dirty: Annotated[bool, typer.Option("--allow-dirty")] = False,
 ) -> Path:
-    """Compare offline boundary values; configuration opts into the grid study."""
+    """Fit logistic and neural value models on recorded round boundaries."""
     from skyjo.experiments.boundary_experiment import launch_experiment
 
     result = launch_experiment(source_run, config, runs_dir, allow_dirty=allow_dirty)

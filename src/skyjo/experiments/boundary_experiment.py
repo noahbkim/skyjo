@@ -94,12 +94,6 @@ def launch_experiment(
     config_bytes = config.read_bytes()
     options = tomllib.loads(config_bytes.decode())
     comparison = options.pop("comparison", "legacy")
-    if comparison == "grid":
-        from skyjo.experiments.boundary_grid_experiment import launch_grid_comparison
-
-        return launch_grid_comparison(
-            source_run, config, runs_dir, options, allow_dirty=allow_dirty
-        )
     if comparison != "legacy":
         raise ValueError(f"Unknown boundary comparison: {comparison}")
     settings = Settings(**options)

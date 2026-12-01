@@ -147,8 +147,7 @@ recycling fallback, retained snapshot immutability, and existing multiprocessing
 generation tests. The verified quick preset added 128 exact-parity trials; its
 inference PoC measured 1.075× wall and 1.081× CPU throughput on the same busy host.
 
-See [runner instructions](../search-performance.md) for freezing inputs, all
-commands, variants, and measurement caveats. The short rerun is:
+The [runner and instructions](https://github.com/noahbkim/skyjo/blob/c7d68bd86d2dd45d27a11aa801f21f4ed3930e75/docs/search-performance.md) are preserved at commit `c7d68bd`. To rerun from that checkout:
 
 ```sh
 uv run python run_search_performance.py --stage searches --quick \

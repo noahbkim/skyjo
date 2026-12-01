@@ -5,10 +5,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from helpers import result_digest
 from test_mcts_symmetry import FixedEvaluator
 
 from skyjo.engine import game
-from skyjo.experiments.search_performance import result_digest
 from skyjo.experiments.search_strategy_benchmark import load_cases
 from skyjo.search import runner
 from skyjo.search.batching import EvaluationRequest, evaluate_concurrently

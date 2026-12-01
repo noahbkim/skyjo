@@ -23,7 +23,7 @@ from skyjo.search.batching import evaluate_concurrently
 from skyjo.search.configuration import SearchConfig
 
 from .generation import generate
-from .inference import Inference, ReferenceInference
+from .inference import Inference
 
 
 def config():
@@ -81,36 +81,20 @@ def digest(arrays):
 def run_once(
     model, *, variant, games, concurrency, iterations, seed, first_index=0, save=None
 ):
-    if variant not in (
-        "reference",
-        "reference-traced",
-        "native",
-        "native-traced",
-        "native-all",
-    ):
-        raise ValueError(f"Unknown backend: {variant}")
     if min(games, concurrency, iterations) < 1:
         raise ValueError("games, concurrency and iterations must be positive")
     c = config()
-    if variant.startswith("native"):
-        inference = Inference(
-            model,
-            backend={
-                "native": "torch",
-                "native-traced": "traced",
-                "native-all": "native",
-            }[variant],
-        )
-        predictor = None
-    elif variant == "reference":
+    if variant == "reference":
         predictor = LocalPredictor(model, 512, fixed_eval_mode=True)
         inference = None
-    elif variant == "reference-traced":
-        predictor = ReferenceInference(model, True)
-        inference = predictor.inference
+    elif variant in ("native", "native-all"):
+        inference = Inference(
+            model, backend="torch" if variant == "native" else "native"
+        )
+        predictor = None
     else:
-        raise ValueError(variant)
-    # Warm inference/dispatch outside timing; compilation/startup reported separately.
+        raise ValueError(f"Unknown backend: {variant}")
+    # Warm inference and dispatch outside the generation timing.
     from skyjo.engine import game as sj
 
     state = sj.start_round(
@@ -128,7 +112,7 @@ def run_once(
         inference.positions = 0
     start = time.perf_counter()
     cpu = time.process_time()
-    if variant.startswith("native"):
+    if inference:
         results, details = generate(
             inference,
             games=games,
@@ -202,7 +186,7 @@ def benchmark(
     *,
     checkpoint,
     output,
-    variant="native-traced",
+    variant="reference,native-all",
     games=8,
     concurrency=8,
     iterations=128,
