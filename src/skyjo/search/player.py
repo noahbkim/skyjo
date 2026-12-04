@@ -10,6 +10,7 @@ from .configuration import DEFAULT_SEARCH_CONFIG, SearchConfig
 from .evaluator import BoundaryEvaluator, Evaluator
 from .mcts import run_mcts
 from .runner import search, search_steps
+from .strategies import NodeView
 
 
 class SearchPlayer:
@@ -69,20 +70,9 @@ class SearchPlayer:
         probabilities = result.action_probabilities
         if not diagnostics:
             return PlayerDecision(probabilities, training_policy=result.training_policy)
-        view = result.summary
         sections = (
             action_section(result, self.iterations, self.temperature),
-            DiagnosticSection(
-                "Root win estimates",
-                text="Fixed seat order.",
-                columns=("Seat", "Initial model", "Search"),
-                rows=tuple(
-                    (i + 1, float(model), float(value))
-                    for i, (model, value) in enumerate(
-                        zip(view.model_value, view.state_value, strict=True)
-                    )
-                ),
-            ),
+            root_win_estimates(result.summary),
         )
         return PlayerDecision(probabilities, sections, result.training_policy)
 
@@ -100,10 +90,46 @@ class SearchPlayer:
 
 
 def action_section(result, iterations, temperature):
-    """Present group-owned statistics and distinct acting/training policies once."""
-    view = result.summary
     root = result.roots[0]
-    config = root.context.config
+    return search_action_section(
+        result.summary,
+        model_policy=root.model_prediction.policy,
+        action_probabilities=result.action_probabilities,
+        training_policy=result.training_policy,
+        config=root.context.config,
+        iterations=iterations,
+        temperature=temperature,
+        merge_symmetric_actions=root.effective_merge_symmetric_actions,
+    )
+
+
+def root_win_estimates(view: NodeView) -> DiagnosticSection:
+    return DiagnosticSection(
+        "Root win estimates",
+        text="Fixed seat order.",
+        columns=("Seat", "Initial model", "Search"),
+        rows=tuple(
+            (seat, float(model), float(value))
+            for seat, (model, value) in enumerate(
+                zip(view.model_value, view.state_value, strict=True), start=1
+            )
+        ),
+    )
+
+
+def search_action_section(
+    view: NodeView,
+    *,
+    model_policy,
+    action_probabilities,
+    training_policy,
+    config: SearchConfig,
+    iterations,
+    temperature,
+    merge_symmetric_actions,
+    extra_metrics=None,
+) -> DiagnosticSection:
+    """Present group-owned statistics and distinct acting/training policies once."""
     total_visits = view.visits.sum()
     columns = (
         "Action",
@@ -129,9 +155,9 @@ def action_section(result, iterations, temperature):
             float(view.priors[index]),
             int(view.visits[index]),
             float(view.visits[index] / total_visits),
-            float(result.action_probabilities[list(group)].sum()),
+            float(action_probabilities[list(group)].sum()),
             float(view.q[index]) if view.available[index] else None,
-            float(result.training_policy[list(group)].sum()),
+            float(training_policy[list(group)].sum()),
         )
         if view.standard_error is not None:
             row += (float(view.standard_error[index, view.player]),)
@@ -141,13 +167,13 @@ def action_section(result, iterations, temperature):
             for action in group:
                 row = (
                     f"  {sj.get_action_name(action)}",
-                    float(root.model_prediction.policy[action]),
+                    float(model_policy[action]),
                     "",
                     "",
                     "",
-                    float(result.action_probabilities[action]),
+                    float(action_probabilities[action]),
                     "",
-                    float(result.training_policy[action]),
+                    float(training_policy[action]),
                 )
                 if view.standard_error is not None:
                     row += ("",)
@@ -155,16 +181,19 @@ def action_section(result, iterations, temperature):
                 row_actions.append(action)
     return DiagnosticSection(
         "Search actions",
-        text="Visit share is raw; selection probability is the final action policy "
-        "(temperature applies to visits by default). Training probability is the "
-        "learning target. Search prior includes root noise. Visits and search values "
-        "belong to groups; values estimate the acting seat's win probability "
-        "(— = unevaluated). Replica standard errors measure search variability, "
-        "not model bias.",
+        text="Visit share is the fraction of visits to each group. Search value is "
+        "the acting seat's estimated win probability (— = unevaluated). Search "
+        "prior includes any root noise. Selection probability governs the move. "
+        "Training probability is the learning target."
+        + (
+            " Standard error measures variation across search replicas."
+            if view.standard_error is not None
+            else ""
+        ),
         metrics={
             "Iterations": iterations,
             "Temperature": temperature,
-            "Symmetry merging": root.effective_merge_symmetric_actions,
+            "Symmetry merging": merge_symmetric_actions,
             "Prior": "Uniform groups" if config.uniform_group_priors else "Model",
             "Root exploration": config.root_strategy,
             "Interior exploration": config.interior_strategy,
@@ -172,6 +201,7 @@ def action_section(result, iterations, temperature):
             "Action selection": config.action_strategy,
             "Training target": config.target_strategy,
             "Replicas": config.replicas,
+            **(extra_metrics or {}),
         },
         columns=columns,
         rows=tuple(rows),

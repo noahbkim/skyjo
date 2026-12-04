@@ -28,10 +28,13 @@ def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
         app = SkyjoApp()
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.press("enter")
+            await pilot.pause()
             await app.workers.wait_for_complete()
             await pilot.pause()
             table = app.screen
-            assert isinstance(table, TableScreen)
+            assert isinstance(table, TableScreen), table.query_one(
+                "#setup-status"
+            ).renderable
             human, opponent = table.saved.players
             assert (human["kind"], opponent["kind"]) == ("human", "search")
             assert opponent["checkpoint_sha256"] == (
@@ -39,19 +42,17 @@ def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
             )
             assert opponent["search"]["dirichlet_epsilon"] == 0
 
-            # Drive the two autoplay ticks explicitly so CPU speed cannot race the test.
-            table.timer.pause()
             table.query_one("#action-0", Button).press()
             await pilot.pause()
-            table.tick()
             await app.workers.wait_for_complete()
-            table.tick()
             reply = table.saved.frames[1]
             assert sj.get_player(reply.state) == 1
             assert reply.action is not None and sj.actions(reply.state)[reply.action]
             metrics = reply.decision.diagnostics[0].metrics
             assert metrics["Iterations"] == 512
             assert metrics["Temperature"] == 0
+            if opponent["backend"] == "native":
+                assert metrics["Tree nodes"] > 0
 
     asyncio.run(scenario())
 
@@ -133,6 +134,56 @@ def test_setup_human_action_and_replay_navigation(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("pause_search", [False, True])
+def test_live_reply_while_reviewing_history(tmp_path, pause_search):
+    ready = threading.Event()
+
+    class SlowOpponent(RandomPlayer):
+        def get_decision(self, state, *, diagnostics=True):
+            ready.wait(5)
+            return super().get_decision(state, diagnostics=diagnostics)
+
+    async def scenario():
+        session = GameSession(
+            [None, SlowOpponent()], seed=0, metadata=[{"name": "You"}, {"name": "AI"}]
+        )
+        app = SkyjoApp()
+        async with app.run_test() as pilot:
+            table = TableScreen(
+                session.recording,
+                session=session,
+                mode="play",
+                output_path=tmp_path / "game.json",
+            )
+            app.push_screen(table)
+            await pilot.pause()
+            table.action_human_draw()  # A mistyped shortcut cannot pause the game.
+            assert table.playing
+            table.human_action(sj.MASK_FLIP_SECOND_BELOW)
+            assert table.busy
+            await pilot.press("left")
+            assert table.cursor == 0 and table.playing
+            if pause_search:
+                await pilot.press("space")
+            ready.set()
+            await app.workers.wait_for_complete()
+            if pause_search:
+                assert len(table.saved.frames) == 2 and table.proposal is not None
+                await pilot.press("space")
+            assert table.cursor == 0 and table.playing
+            assert session.human_turn
+            assert len(recording.load(table.output_path).frames) == 3
+            assert not table.query_one("#human-controls").display
+            await pilot.press("right", "l")
+            assert table.at_live and table.query_one("#human-controls").display
+            assert table.playing
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        ready.set()
+
+
 def test_pause_buffers_one_decision_and_late_results_cannot_advance_new_screen(
     tmp_path,
 ):
@@ -161,6 +212,8 @@ def test_pause_buffers_one_decision_and_late_results_cannot_advance_new_screen(
             )
             app.push_screen(screen)
             await pilot.pause()
+            screen.timer.pause()
+            screen.action_toggle_play()
             screen.action_next()
             screen.action_next()
             assert screen.busy
@@ -172,13 +225,21 @@ def test_pause_buffers_one_decision_and_late_results_cannot_advance_new_screen(
             screen.action_next()
             assert len(screen.saved.frames) == 2
             ready.clear()
-            screen.action_next()
+            screen.action_toggle_play()
+            await pilot.press("left")
+            assert screen.cursor == 0 and screen.playing
+            ready.set()
+            await app.workers.wait_for_complete()
+            ready.clear()
+            screen.tick()
+            assert len(screen.saved.frames) == 3 and screen.cursor == 0
+            assert screen.playing
             screen.action_setup()
             await pilot.pause()
             ready.set()
             await pilot.pause()
             assert isinstance(app.screen, SetupScreen)
-            assert len(session.recording.frames) == 2
+            assert len(session.recording.frames) == 3
 
     try:
         asyncio.run(scenario())
@@ -249,14 +310,41 @@ def test_player_failure_pauses_without_losing_the_current_position(tmp_path):
             )
             app.push_screen(screen)
             await pilot.pause()
-            screen.playing = True
-            screen.action_next()
-            await pilot.pause()
+            await app.workers.wait_for_complete()
             assert not screen.playing
             assert not screen.busy
             assert "Checkpoint evaluator failed" in screen.message
             assert len(screen.saved.frames) == 1
             assert not recording.load(screen.output_path).complete
+
+    asyncio.run(scenario())
+
+
+def test_autosave_io_error_allows_ai_reply_and_save_as(tmp_path):
+    async def scenario():
+        session = GameSession(
+            [None, RandomPlayer()], seed=0, metadata=[{"name": "You"}, {"name": "AI"}]
+        )
+        async with SkyjoApp().run_test() as pilot:
+            # A directory cannot be replaced by the autosave file.
+            table = TableScreen(
+                session.recording, session=session, mode="play", output_path=tmp_path
+            )
+            pilot.app.push_screen(table)
+            await pilot.pause()
+            table.human_action(sj.MASK_FLIP_SECOND_BELOW)
+            await pilot.app.workers.wait_for_complete()
+            assert table.playing and session.human_turn
+            assert len(table.saved.frames) == 3
+            assert "Save As" in table.query_one("#table-message").renderable
+            copy = tmp_path / "copy.json"
+            table.query_one("#save-path", Input).value = str(copy)
+            table.query_one("#save-as", Button).press()
+            await pilot.pause()
+            assert len(recording.load(copy).frames) == 3
+            table.action_toggle_play()
+            table.human_action(sj.MASK_DRAW)
+            assert not table.playing and len(table.saved.frames) == 4
 
     asyncio.run(scenario())
 
@@ -307,6 +395,7 @@ def test_wide_diagnostics_scroll_without_rounding_away_small_differences(tmp_pat
             )
             app.push_screen(screen)
             await pilot.pause()
+            screen.action_toggle_play()
             screen.proposal = proposal
             screen.refresh_table()
             await pilot.pause()

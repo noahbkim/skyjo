@@ -9,6 +9,7 @@ kind = "human"
 [[seats]]
 name = "CP13 (204k)"
 kind = "search"
+backend = "auto"
 checkpoint = "cp13-204k.pth"
 iterations = 512
 temperature = 0.0

@@ -1,8 +1,8 @@
 # Skyjo
 
 Play Skyjo, train a neural player through self-play, or compare checkpoints.
-The default trainer uses Python search and PyTorch. The optional C++ backend
-accelerates two-player search and inference on CPU. [Native setup](native_backend/README.md)
+The terminal game uses C++ search and inference on CPU when available.
+The default trainer uses Python search and PyTorch. [Native setup](native_backend/README.md)
 
 ## Play against the AI
 
@@ -15,8 +15,13 @@ uv run --locked --no-dev python -m skyjo.ui
 
 Press **Enter** on **Play** for a two-player game against CP13, the bundled
 204,156-parameter opponent. Choose **Below** or **Right** for your opening
-reveal. The AI takes its turn automatically. Change the seed on the setup
-screen for a different deal.
+reveal. The first game builds the native backend on macOS or Linux and caches
+it for later games. On machines without the build tools, the game uses PyTorch
+and shows the reason. [Compiler requirements](native_backend/README.md)
+
+The AI plays as soon as it finishes thinking. Use **←** and **→** to review
+moves while the game continues, **L** to return to the live board, and
+**Space** to pause or resume. Change the seed on the setup screen for another deal.
 [Game rules](RULES.md) · [Controls and model results](docs/interactive.md)
 
 ## Train and test

@@ -25,6 +25,7 @@ class SeatConfig:
     temperature: float = 0.0
     search: SearchConfig = field(default_factory=SearchConfig)
     boundary_checkpoint: str | None = None
+    backend: str = "python"
 
     def __post_init__(self):
         if not self.name.strip() or self.kind not in (
@@ -36,6 +37,14 @@ class SeatConfig:
             raise ValueError("Each seat needs a name and a supported player type")
         if self.kind in ("policy", "search") and not self.checkpoint:
             raise ValueError(f"{self.name}: choose a model checkpoint")
+        if self.backend not in ("python", "native", "auto"):
+            raise ValueError(f"Unknown search backend: {self.backend}")
+        if self.backend != "python" and (
+            self.kind != "search" or self.boundary_checkpoint is not None
+        ):
+            raise ValueError(
+                "Native play requires a search seat without a boundary checkpoint"
+            )
         if type(self.iterations) is not int or self.iterations < 1:
             raise ValueError("Search iterations must be positive")
         if not np.isfinite(self.temperature) or self.temperature < 0:
@@ -55,6 +64,10 @@ class MatchConfig:
     def __post_init__(self):
         if not 2 <= len(self.seats) <= 8:
             raise ValueError("Choose between 2 and 8 seats")
+        if len(self.seats) != 2 and any(
+            seat.backend != "python" for seat in self.seats
+        ):
+            raise ValueError("Native search requires a two-player table")
         if type(self.seed) is not int or self.seed < 0:
             raise ValueError("Seed must be a nonnegative integer")
 
@@ -98,6 +111,31 @@ def save_preset(config: MatchConfig, path: Path):
     path.write_text("\n".join(lines) + "\n")
 
 
+def _model_player(seat, contestant, rng, identity):
+    if seat.backend != "python":
+        from native_backend.poc.build import NativeBuildUnavailable, load_for_play
+
+        try:
+            load_for_play()
+        except NativeBuildUnavailable as error:
+            if seat.backend == "native":
+                raise
+            identity["backend_note"] = f"Using Python search with PyTorch. {error}"
+        else:
+            from native_backend.poc.player import NativeSearchPlayer
+
+            identity["backend"] = "native"
+            return NativeSearchPlayer(
+                contestant.evaluator.model,
+                seat.iterations,
+                config=seat.search,
+                temperature=seat.temperature,
+                rng=rng,
+            )
+    identity["backend"] = "python"
+    return contestant.player(rng)
+
+
 def prepare_session(config: MatchConfig) -> GameSession:
     """Load each frozen contestant once; a seat owns its own search RNG."""
     search = GameRandomStreams.from_seed(config.seed).search
@@ -132,7 +170,12 @@ def prepare_session(config: MatchConfig) -> GameSession:
                         f"{seat.name}: checkpoint supports {contestant.evaluator.model.players} players, table has {len(config.seats)}"
                     )
                 prepared[configuration] = contestant
-            player = prepared[configuration].player(np.random.default_rng(int(seed)))
+            player = _model_player(
+                seat,
+                prepared[configuration],
+                np.random.default_rng(int(seed)),
+                identity,
+            )
             for key in ("checkpoint", "boundary_checkpoint"):
                 path = getattr(configuration, key)
                 if path:

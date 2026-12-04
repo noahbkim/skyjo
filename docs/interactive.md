@@ -9,9 +9,16 @@ batch simulation APIs and training replay datasets retain their contracts.
 
 Run `uv run --locked --no-dev python -m skyjo.ui` from the repository root and
 select **Play**. The second seat uses the bundled December 3 warm-start CP13
-checkpoint. It runs on CPU with PyTorch and searches 512 iterations per move,
-with zero temperature and no root noise. On a short terminal, scroll inside the
-board pane to reach **Below** and **Right** for the opening reveal.
+checkpoint and searches 512 iterations per decision with zero temperature and
+no root noise. Choose **Below** or **Right** for the opening reveal. On a short
+terminal, scroll inside the board pane to reach those buttons.
+
+The preset selects **Prefer native C++** for CPU search and inference. On first
+play, the app builds the extension and caches it for subsequent games. On macOS
+the build uses the Xcode Command Line Tools and Accelerate. On Linux it needs a
+C++17 compiler and BLAS development headers and libraries. If the native build
+is unavailable, the app shows a notice and plays the same CP13 weights and
+search settings using Python and PyTorch. [Native setup](../native_backend/README.md)
 
 CP13 earned 56.9% win credit against the 99,484-parameter CP37 reference over
 384 full games (paired 95% interval 51.9%–61.8%). Each seed was played from
@@ -27,11 +34,29 @@ selects the random opponent.
 
 ## Table controls
 
-Use Left/Right to step, Space for playback, `[`/`]` to change rounds and `l`
-to return to the live position. At a live automated seat, the first step shows
-the proposed move and the next plays it. Human seats can click or use `d`/`t`
-to draw/take, `f`/`r` to flip/replace, then `1`–`9` or `a`–`c` for a slot.
-Games autosave under `.runs/interactive/`. Escape returns to setup and `q` quits.
+In **Play**, the AI starts thinking as soon as its turn begins. Each decision
+takes effect as soon as it is ready, including the placement after drawing or
+taking a card. On your turn, click a legal move or use `d`/`t` to draw/take,
+`f`/`r` to flip/replace, then `1`–`9` or `a`–`c` for a slot.
+
+Use **Left** and **Right** to review moves or `[` and `]` to jump between
+rounds. The live game continues while you review. Your view stays on the
+selected position when the AI adds a move. Press `l` or select **Live** to
+follow the table again and play your next turn.
+
+**Space** pauses or resumes the live game, even from an earlier position. If
+you pause during a search, its result waits for you. At the paused live table,
+**Right** shows the next AI proposal if it still needs computing. Press
+**Right** again once the proposal is ready to apply it. Resuming applies a
+ready proposal and continues the game.
+
+**Watch** starts a game between automated seats. The speed selector sets how
+often the table applies a ready move. You can review history while the players
+continue. A saved recording opens paused. Use **Left** and **Right** to step
+through snapshots or **Space** for timed playback at the selected speed.
+
+Live games autosave under `.runs/interactive/`. **Escape** returns to setup
+and `q` quits.
 
 ## Player diagnostics
 
@@ -72,7 +97,11 @@ Indices must be integers in the engine action range. Omit this metadata or leave
 it empty for ordinary tables. The renderer marks the exact committed action;
 pending proposals have no selected action until the session samples a move.
 
-New search decisions use one action table with group totals followed by indented
+After an AI move, the live table shows that move's diagnostics. The heading
+identifies the player and the position searched. In history, each position
+shows its own decision.
+
+Both search backends use one action table with group totals followed by indented
 member actions; singleton groups occupy one row. Model prior is the original
 model policy (summed on group rows); search prior is the effective group prior,
 including configured root noise. Visits and visit share (`visits / total visits`)
@@ -84,8 +113,9 @@ value is the acting seat's estimated win probability; unevaluated groups display
 statistics are blank on member rows because search does not evaluate them
 independently. Root win estimates compare initial model and updated search values
 in fixed seat order. Iterations, temperature, and whether symmetry merging was
-actually enabled appear once above the action table. Even at large search budgets,
-symmetry remains enabled unless an explored path encounters deck-recycling risk;
+actually enabled appear once above the action table. Native search also reports
+the number of tree nodes and any restarts for deck recycling. Even at large
+search budgets, symmetry remains enabled unless an explored path encounters deck-recycling risk;
 that single-tree search restarts without grouping. Replica searches retain the
 conservative whole-budget safety check so every replica uses the same partition.
 When replicas are enabled, a standard-error column measures search variability,
@@ -164,10 +194,18 @@ Recordings are for inspection, not exact RNG continuation or game branching.
 
 Version-1 matchup TOML contains `seed` and 2–8 `[[seats]]` tables. Each seat uses
 `name`, `kind` (`human`, `random`, `policy`, `search`), optional `checkpoint`,
-`iterations`, `temperature`, `boundary_checkpoint`, and `[seats.search]` with the
-existing `SearchConfig` fields. Paths loaded from presets resolve relative to the
-preset; saved presets use absolute paths. Model configuration is validated through
-the existing contestant factory, including incompatible policy/search options.
+`iterations`, `temperature`, `boundary_checkpoint`, `backend`, and
+`[seats.search]` with the existing `SearchConfig` fields. The app resolves
+checkpoint paths relative to the loaded preset and writes absolute paths when
+saving a preset. The contestant factory validates model and search settings.
+
+For search seats, `backend = "python"` runs the Python tree and PyTorch model.
+This is the default for presets that omit the field. The bundled CP13 preset
+sets `backend = "auto"` to prefer the native backend. Set `backend = "native"`
+to require the compiled backend. Native search supports compatible two-player
+models and sampled-chance PUCT with one search tree. Select Python for other
+search strategies, separate boundary checkpoints, or larger tables. A live
+recording stores the backend that actually played in the seat's `backend` field.
 
 `uniform_group_priors = true` replaces the policy prior with equal probability
 for every effective search group at every decision node. Model value estimates
@@ -177,12 +215,15 @@ Use `dirichlet_epsilon = 0` for strictly uniform search priors; configured root
 noise is otherwise mixed in as usual. If symmetry merging is disabled or falls
 back for recycling safety, each legal action forms its own singleton group.
 
-Checkpoint loading and player evaluation run in Textual thread workers. Each
-session allows one outstanding proposal. Pausing buffers a completed proposal;
-it does not apply a move. Leaving a table invalidates callbacks from that session.
-The in-flight computation may finish in the background. UI errors pause automatic
-progression and expose a retry or setup path. Saving uses the committed history;
-pending proposals are not part of the recording.
+Checkpoint loading, native preparation and player evaluation run in Textual
+thread workers. A live session evaluates one decision at a time against the
+latest game state. Moving the history cursor changes only the displayed frame.
+Leaving the table invalidates its callbacks if a worker is still finishing.
+Player failures or invalid game data pause the live game and display the error.
+If autosave cannot write its file, play continues in memory. Use **Save As**
+to keep a copy in a writable folder.
+Saves include every committed move through the live position, including moves
+played while you reviewed an earlier frame.
 
 Historical imports, experiment hooks, alternative-model analysis, and resuming
 recordings are intentionally left for later work against this format.

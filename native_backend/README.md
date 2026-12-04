@@ -1,5 +1,21 @@
 # Native CPU self-play
 
+## Terminal play
+
+The bundled CP13 matchup builds the C++ backend on the first **Play** and
+reuses it for later games. macOS needs the Xcode Command Line Tools
+(`xcode-select --install`) and uses the system Accelerate framework. On Linux,
+install a C++17 compiler, CBLAS headers and a BLAS library linkable with
+`-lblas`. The build uses `CXX` if set, otherwise `c++`.
+
+The compiled library lives in the user's cache under `skyjo/native`.
+The UI selects the build for the current sources, platform, Python ABI,
+NumPy and PyTorch versions. If the build is unavailable, the default matchup
+reports the reason and plays with PyTorch. To require C++, select **Native
+C++ / CPU** in the search seat's settings.
+
+## Experiments and tests
+
 From the root of a clean checkout, build and test with the project's Python environment.
 The build uses a C++17 compiler and BLAS (Accelerate on macOS).
 

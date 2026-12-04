@@ -51,6 +51,17 @@ class SeatEditor(Vertical):
                 yield Label("Model checkpoint path")
                 yield Input(self.seat.checkpoint or "", classes="checkpoint")
                 with Vertical(classes="search-options"):
+                    yield Label("Search and inference")
+                    yield Select(
+                        [
+                            ("Prefer native C++", "auto"),
+                            ("Python / PyTorch", "python"),
+                            ("Native C++ / CPU", "native"),
+                        ],
+                        value=self.seat.backend,
+                        allow_blank=False,
+                        classes="backend",
+                    )
                     yield Label("Search iterations / action temperature")
                     with Horizontal(classes="input-pair"):
                         yield Input(
@@ -127,6 +138,9 @@ class SeatEditor(Vertical):
             iterations=int(value("iterations")),
             temperature=float(value("temperature")),
             search=search,
+            backend=self.query_one(".backend", Select).value
+            if kind == "search"
+            else "python",
             boundary_checkpoint=value("boundary_checkpoint") or None
             if kind == "search"
             else None,
@@ -223,7 +237,11 @@ class SetupScreen(Screen):
                         "Play needs at least one human seat; use Watch for automated games"
                     )
                 self.busy = True
-                self.status("Preparing players…")
+                self.status(
+                    "Preparing native AI (first game may compile C++)…"
+                    if any(seat.backend != "python" for seat in config.seats)
+                    else "Preparing players…"
+                )
                 self.start_game(config, action)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             self.busy = False
@@ -240,7 +258,14 @@ class SetupScreen(Screen):
         try:
             session = prepare_session(config)
             self.app.call_from_thread(self.open_table, session.recording, session, mode)
-        except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            RuntimeError,
+            ImportError,
+        ) as error:
             self.app.call_from_thread(self.failed, str(error))
 
     @work(thread=True, exit_on_error=False)
@@ -262,3 +287,7 @@ class SetupScreen(Screen):
         self.busy = False
         if self.is_mounted:
             self.app.push_screen(TableScreen(saved, session=session, mode=mode))
+            if session is not None:
+                for seat in saved.players:
+                    if note := seat.get("backend_note"):
+                        self.app.notify(note, title=seat["name"])

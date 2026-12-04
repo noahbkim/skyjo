@@ -42,12 +42,14 @@ class TableScreen(Screen):
         self.session = session
         self.mode = mode
         self.cursor = 0
-        self.playing = mode == "play"
+        self.playing = session is not None
+        self.timer = None
         self.busy = False
         self.proposal = None
         self.request_id = 0
         self.card_mode = sj.MASK_REPLACE
         self.message = ""
+        self.autosave_warning = ""
         self.output_path = (
             Path(output_path)
             if output_path
@@ -64,12 +66,13 @@ class TableScreen(Screen):
             yield Button("◀", id="previous")
             yield Button("Next ▶", id="next")
             yield Button("Play", id="toggle-play")
-            yield Select(
-                [("0.25 s", 0.25), ("0.5 s", 0.5), ("1 s", 1.0), ("2 s", 2.0)],
-                value=1.0,
-                allow_blank=False,
-                id="speed",
-            )
+            if self.mode != "play":
+                yield Select(
+                    [("0.25 s", 0.25), ("0.5 s", 0.5), ("1 s", 1.0), ("2 s", 2.0)],
+                    value=1.0,
+                    allow_blank=False,
+                    id="speed",
+                )
             yield Button("Live", id="live")
             yield Button("Setup", id="setup")
         with Vertical(id="table-content"):
@@ -94,7 +97,7 @@ class TableScreen(Screen):
                             yield Button(str(i + 1), id=f"card-{i}")
             with VerticalScroll(id="diagnostics-pane"):
                 yield Static(
-                    "Decision details · scroll ↔ for columns", classes="panel-title"
+                    id="diagnostics-title", classes="panel-title", markup=False
                 )
                 yield Static(id="diagnostics")
         yield Static("", id="table-message", markup=False)
@@ -104,22 +107,32 @@ class TableScreen(Screen):
         yield Footer()
 
     def on_mount(self):
-        self.timer = self.set_interval(1.0, self.tick)
+        if self.mode != "play":
+            self.timer = self.set_interval(1.0, self.tick)
         if self.session:
             self.persist()
+            if self.playing:
+                self.advance_live()
         self.refresh_table()
 
     def on_unmount(self):
         self.request_id += 1
         self.playing = False
-        self.timer.stop()
+        if self.timer:
+            self.timer.stop()
 
     def refresh_table(self):
         frame = self.saved.frames[self.cursor]
         state = frame.state
         player = sj.get_player(state)
         phase = render.PHASES[sj.get_action(state)]
-        status = f"{self.mode.title()} · Round {frame.round_number} · Position {self.cursor + 1}/{len(self.saved.frames)} · Seat {player + 1}: {phase} · {'Thinking…' if self.busy else 'Playing' if self.playing else 'Paused'}"
+        reviewing = self.session is not None and not self.at_live
+        activity = "Playing" if self.playing else "Paused"
+        if reviewing:
+            activity = "Reviewing"
+        elif self.busy and self.playing:
+            activity = "Thinking…"
+        status = f"{self.mode.title()} · Round {frame.round_number} · Position {self.cursor + 1}/{len(self.saved.frames)} · Seat {player + 1}: {phase} · {activity}"
         if frame.event != "decision":
             status = f"Round {frame.round_number} complete · Round scores {frame.round_scores} · Totals {frame.cumulative_scores}"
             if frame.winners is not None:
@@ -136,7 +149,22 @@ class TableScreen(Screen):
                 render.board(state, i, identity["name"])
             )
         proposal = self.proposal if self.at_live else None
-        details = render.diagnostics(frame, proposal)
+        previous = self.saved.frames[self.cursor - 1] if self.cursor else None
+        detail_frame = frame
+        title = "Decision details · scroll ↔ for columns"
+        if (
+            self.session
+            and self.at_live
+            and proposal is None
+            and previous
+            and previous.decision
+            and previous.decision.diagnostics
+        ):
+            detail_frame = previous
+            name = self.saved.players[sj.get_player(previous.state)]["name"]
+            title = f"Previous move · {name} · Position {self.cursor}"
+        self.query_one("#diagnostics-title", Static).update(title)
+        details = render.diagnostics(detail_frame, proposal)
         widget = self.query_one("#diagnostics", Static)
         widget.styles.min_width = render.diagnostic_width(details)
         widget.update(details)
@@ -148,24 +176,38 @@ class TableScreen(Screen):
             if self.session and self.at_live and self.session.human_turn
             else ""
         )
-        previous = self.saved.frames[self.cursor - 1] if self.cursor else None
         last_move = (
             f"Previous move: seat {sj.get_player(previous.state) + 1} — "
             f"{sj.get_action_name(previous.action)}. "
             if previous is not None and previous.action is not None
             else ""
         )
-        self.query_one("#table-message", Static).update(
+        review_hint = ""
+        if reviewing:
+            if self.saved.complete:
+                live_status = "Game over."
+            elif not self.playing:
+                live_status = "Live game paused."
+            elif self.session.human_turn:
+                live_status = "Your move at the live table."
+            else:
+                live_status = "The live game is running."
+            review_hint = f"{live_status} Press L to return to the live table."
+        message = (
             self.message
+            or review_hint
             or (last_move + human_hint if human_hint else "")
             or (
                 "Decision ready. Next applies the move."
-                if proposal
+                if proposal and not self.playing
                 else last_move or str(self.output_path)
                 if self.session
                 else "Saved snapshots · replay does not run players"
             )
         )
+        if self.autosave_warning:
+            message = f"{self.autosave_warning}\n{message}"
+        self.query_one("#table-message", Static).update(message)
         self.refresh_human_controls()
 
     @property
@@ -236,31 +278,42 @@ class TableScreen(Screen):
 
     @on(Select.Changed, "#speed")
     def speed_changed(self, event):
-        if hasattr(self, "timer"):
+        if self.timer:
             self.timer.stop()
             self.timer = self.set_interval(float(event.value), self.tick)
 
     def tick(self):
         if self.playing:
-            self.action_next()
+            if self.session:
+                self.advance_live()
+                self.refresh_table()
+            else:
+                self.action_next()
 
     def action_next(self):
         if not self.at_live:
             self.cursor += 1
-        elif self.session and not self.saved.complete:
-            if sj.get_round_over(self.session.state):
-                self.commit()
-            elif self.session.human_turn:
-                pass
-            elif self.proposal is not None:
-                self.commit(self.proposal)
-            elif not self.busy:
-                self.busy = True
-                self.request_id += 1
-                self.compute_decision(self.request_id)
+        elif self.session:
+            if not self.playing:
+                self.advance_live()
         else:
             self.playing = False
         self.refresh_table()
+
+    def advance_live(self):
+        """Drive the live game regardless of which recorded frame is on screen."""
+        if self.saved.complete:
+            self.playing = False
+        elif sj.get_round_over(self.session.state):
+            self.commit()
+        elif self.session.human_turn:
+            return
+        elif self.proposal is not None:
+            self.commit(self.proposal)
+        elif not self.busy:
+            self.busy = True
+            self.request_id += 1
+            self.compute_decision(self.request_id)
 
     @work(thread=True, exit_on_error=False)
     def compute_decision(self, request_id):
@@ -284,35 +337,49 @@ class TableScreen(Screen):
             )
         else:
             self.message = ""
+            if self.playing and self.mode == "play":
+                self.advance_live()
         self.refresh_table()
 
     def commit(self, decision=None, *, action=None):
+        follow_live = self.at_live
         try:
             self.session.advance(decision, action=action)
             self.proposal = None
-            self.cursor = len(self.saved.frames) - 1
+            if follow_live:
+                self.cursor = len(self.saved.frames) - 1
             self.message = ""
             self.persist()
         except (ValueError, OSError) as error:
             self.message = str(error)
             self.playing = False
+        if self.playing:
+            self.advance_live()
 
     def persist(self):
         try:
             recording.save(self.saved, self.output_path)
-        except (OSError, ValueError) as error:
-            self.playing = False
-            self.message = (
-                f"Autosave failed: {error}. Use Save As to preserve this session."
+        except OSError as error:
+            self.autosave_warning = (
+                f"Autosave failed. Use Save As to keep a copy. {error}"
             )
+        except ValueError as error:
+            self.playing = False
+            self.message = f"Invalid recording: {error}"
+        else:
+            self.autosave_warning = ""
 
     def human_action(self, action):
         if self.session and self.at_live and self.session.human_turn:
-            self.commit(action=action)
+            if sj.actions(self.session.state)[action]:
+                self.commit(action=action)
+            else:
+                self.message = "Choose a legal action."
             self.refresh_table()
 
     def seek(self, index):
-        self.playing = False
+        if self.session is None:
+            self.playing = False
         self.cursor = max(0, min(index, len(self.saved.frames) - 1))
         self.refresh_table()
 
@@ -359,6 +426,8 @@ class TableScreen(Screen):
 
     def action_toggle_play(self):
         self.playing = not self.playing
+        if self.playing and self.session:
+            self.advance_live()
         self.refresh_table()
 
     def action_setup(self):
