@@ -16,9 +16,44 @@ from skyjo.simulation.player import RandomPlayer
 from skyjo.simulation.session import GameSession
 from skyjo.ui import render
 from skyjo.ui.app import SkyjoApp
-from skyjo.ui.config import MatchConfig, SeatConfig
+from skyjo.ui.config import MatchConfig, SeatConfig, save_preset
 from skyjo.ui.setup import SetupScreen
 from skyjo.ui.table import TableScreen
+
+
+def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    async def scenario():
+        app = SkyjoApp()
+        async with app.run_test(size=(100, 40)) as pilot:
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            table = app.screen
+            assert isinstance(table, TableScreen)
+            human, opponent = table.saved.players
+            assert (human["kind"], opponent["kind"]) == ("human", "search")
+            assert opponent["checkpoint_sha256"] == (
+                "63b3a40c19aca9d3c6f0eb017e4415d1b2adec58b034ae33157de9367aa23443"
+            )
+            assert opponent["search"]["dirichlet_epsilon"] == 0
+
+            # Drive the two autoplay ticks explicitly so CPU speed cannot race the test.
+            table.timer.pause()
+            table.query_one("#action-0", Button).press()
+            await pilot.pause()
+            table.tick()
+            await app.workers.wait_for_complete()
+            table.tick()
+            reply = table.saved.frames[1]
+            assert sj.get_player(reply.state) == 1
+            assert reply.action is not None and sj.actions(reply.state)[reply.action]
+            metrics = reply.decision.diagnostics[0].metrics
+            assert metrics["Iterations"] == 512
+            assert metrics["Temperature"] == 0
+
+    asyncio.run(scenario())
 
 
 def test_setup_preserves_and_edits_strategy_configuration(tmp_path):
@@ -50,9 +85,11 @@ def test_setup_preserves_and_edits_strategy_configuration(tmp_path):
 
 def test_setup_human_action_and_replay_navigation(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    preset_path = tmp_path / "random.toml"
+    save_preset(MatchConfig(), preset_path)
 
     async def scenario():
-        app = SkyjoApp()
+        app = SkyjoApp(preset=preset_path)
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.pause()
             assert isinstance(app.screen, SetupScreen)

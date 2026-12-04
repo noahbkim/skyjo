@@ -134,7 +134,7 @@ class SeatEditor(Vertical):
 
 
 class SetupScreen(Screen):
-    AUTO_FOCUS = "#recording-path"
+    AUTO_FOCUS = "#play"
     BINDINGS: ClassVar = [("q", "app.quit", "Quit")]
 
     def __init__(self, config=None):
