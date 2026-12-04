@@ -7,11 +7,12 @@ using namespace skyjo_native;
 
 PYBIND11_MODULE(_native, m) {
     m.attr("source_digest") = SKYJO_SOURCE_DIGEST;
-    py::class_<Model>(m, "Model")
+    // A process can use both the checkout-local experiment build and the cached UI build.
+    py::class_<Model>(m, "Model", py::module_local())
         .def(py::init<py::dict, int, int, int, bool, bool, bool>())
         .def("evaluate", &Model::evaluate, py::arg("spatial").noconvert(),
              py::arg("nonspatial").noconvert(), py::arg("mask").noconvert());
-    py::class_<Batch>(m, "Batch")
+    py::class_<Batch>(m, "Batch", py::module_local())
         .def(py::init<int, py::dict, int>())
         .def("set", &Batch::set, py::arg("slot"), py::arg("state").noconvert(),
              py::arg("rng"))

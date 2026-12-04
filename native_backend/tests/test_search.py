@@ -88,3 +88,64 @@ def test_search_matches_reference_statistics_policies_and_rng(
             action_policy(fast, 0.25), ref.action_probabilities
         )
         assert a.bit_generator.state == b.bit_generator.state, i
+
+
+@pytest.mark.parametrize("target_strategy", ["legacy", "visits"])
+def test_interactive_player_matches_reference_decision(
+    rich_checkpoint, target_strategy
+):
+    from poc.player import NativeSearchPlayer
+
+    from skyjo.experiments.contestants import ContestantConfig, load_model, prepare
+    from skyjo.simulation.decisions import get_decision
+
+    config = SearchConfig(
+        target_strategy=target_strategy,
+        uniform_group_priors=True,
+        dirichlet_epsilon=0.25,
+    )
+    model = load_model(rich_checkpoint)
+    reference = prepare(
+        ContestantConfig(iterations=2, temperature=0, search=config), model=model
+    ).player(np.random.default_rng(19))
+    native = NativeSearchPlayer(
+        model, 2, config=config, temperature=0, rng=np.random.default_rng(19)
+    )
+    # Seat two chooses a slot among several symmetry groups. Two visits leave
+    # some child values unknown, and root noise changes the effective prior.
+    deal = np.random.default_rng(0)
+    state = sj.start_round(sj.new(players=2, rng=deal), rng=deal)
+    for action in (
+        sj.MASK_FLIP_SECOND_BELOW,
+        sj.MASK_FLIP_SECOND_BELOW,
+        sj.MASK_TAKE,
+        sj.MASK_REPLACE,
+        sj.MASK_DRAW,
+    ):
+        state = sj.apply_action(state, action, rng=deal)
+    assert sj.get_player(state) == 1
+    expected = get_decision(reference, state)
+    initial_rng = native.rng.bit_generator.state
+    actual = get_decision(native, state)
+    np.testing.assert_array_equal(actual.probabilities, expected.probabilities)
+    np.testing.assert_array_equal(actual.training_policy, expected.training_policy)
+    assert native.rng.bit_generator.state == reference.rng.bit_generator.state
+
+    for section, reference_section in zip(
+        actual.diagnostics, expected.diagnostics, strict=True
+    ):
+        assert section.title == reference_section.title
+        assert section.columns == reference_section.columns
+        assert section.row_actions == reference_section.row_actions
+        assert reference_section.metrics.items() <= section.metrics.items()
+        for row, expected_row in zip(section.rows, reference_section.rows, strict=True):
+            assert row == pytest.approx(expected_row, abs=2e-6)
+
+    # Displaying the table must not consume another prediction or random draw.
+    evaluated_positions = native.inference.positions
+    native.rng.bit_generator.state = initial_rng
+    plain = get_decision(native, state, diagnostics=False)
+    assert not plain.diagnostics
+    np.testing.assert_array_equal(plain.probabilities, actual.probabilities)
+    assert native.inference.positions == 2 * evaluated_positions
+    assert native.rng.bit_generator.state == reference.rng.bit_generator.state

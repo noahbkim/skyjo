@@ -18,10 +18,13 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "."]
+include = ["skyjo", "skyjo.*", "skyjo2", "skynet", "native_backend", "native_backend.poc"]
+namespaces = false
 
 [tool.setuptools.package-data]
 "skyjo.ui" = ["*.tcss", "assets/*.toml", "assets/*.pth"]
+"native_backend.poc" = ["native.cpp", "native/*.hpp", "reference_contract.json"]
 
 [tool.pytest.ini_options]
 # Native extension tests run separately after compilation.
