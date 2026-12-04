@@ -8,20 +8,42 @@ import numpy as np
 
 from skyjo.engine import game as sj
 from skyjo.engine import values
+from skyjo.simulation.decisions import DiagnosticSection
 
 
 @dataclass(frozen=True, slots=True)
 class Prediction:
-    """Value probabilities in fixed seat order and legal-action probabilities."""
+    """Fixed-seat values, legal-action probabilities and optional root diagnostics."""
 
     value: np.ndarray
     policy: np.ndarray
+    initial_model: DiagnosticSection | None = None
+
+
+def initial_predictions(prediction: Prediction) -> DiagnosticSection:
+    """Show the evaluator's root forecasts in fixed seat order."""
+    return getattr(prediction, "initial_model", None) or DiagnosticSection(
+        "Initial model predictions",
+        columns=("Seat", "Win probability"),
+        rows=tuple(
+            (seat, float(value)) for seat, value in enumerate(prediction.value, start=1)
+        ),
+    )
 
 
 class Evaluator(Protocol):
     def evaluate(self, states: Sequence[sj.Skyjo]) -> list[Prediction]:
         """Evaluate states in input order, returning an empty list for no states."""
         ...
+
+
+def decision_evaluator(
+    evaluator: Evaluator, state: sj.Skyjo, *, diagnostics: bool
+) -> Evaluator:
+    """Opt a single decision into model diagnostics when the evaluator supports them."""
+    if diagnostics and hasattr(evaluator, "with_root_diagnostics"):
+        return evaluator.with_root_diagnostics(state)
+    return evaluator
 
 
 class BoundaryEvaluator(Protocol):

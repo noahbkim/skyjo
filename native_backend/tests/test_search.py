@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import torch
 from poc.search import action_policy, search
 
 from skyjo.engine import game as sj
@@ -149,3 +150,57 @@ def test_interactive_player_matches_reference_decision(
     np.testing.assert_array_equal(plain.probabilities, actual.probabilities)
     assert native.inference.positions == 2 * evaluated_positions
     assert native.rng.bit_generator.state == reference.rng.bit_generator.state
+
+
+def test_native_interactive_auxiliaries_use_only_the_root_forward():
+    from poc.player import NativeSearchPlayer
+
+    from skyjo.learning.skynet import RichBoardEquivariantSkyNet
+
+    model = RichBoardEquivariantSkyNet(
+        (2, 3, 4, 17),
+        (69,),
+        (2,),
+        (28,),
+        torch.device("cpu"),
+        embedding_dimensions=8,
+        global_state_embedding_dimensions=16,
+        num_heads=2,
+        auxiliary_objectives={"round_raw_score": 1.0, "round_doubled": 1.0},
+    )
+    with torch.no_grad():
+        model.auxiliary_heads["round_raw_score"].weight.zero_()
+        model.auxiliary_heads["round_raw_score"].bias.copy_(torch.tensor([0.25, 0.5]))
+        model.auxiliary_heads["round_doubled"].weight.zero_()
+        model.auxiliary_heads["round_doubled"].bias.copy_(torch.tensor([0.0, -2.0]))
+    native = NativeSearchPlayer(
+        model, 8, config=SearchConfig(), temperature=0, rng=np.random.default_rng(19)
+    )
+    state = sj.apply_action(
+        positions()[0], sj.MASK_FLIP_SECOND_RIGHT, rng=np.random.default_rng(0)
+    )
+    assert sj.get_player(state) == 1
+
+    batch_sizes = []
+    with model.register_forward_hook(
+        lambda module, inputs, output: batch_sizes.append(len(inputs[0]))
+    ):
+        for diagnostics in (True, False, True):
+            decision = native.get_decision(state, diagnostics=diagnostics)
+            if diagnostics:
+                initial = next(
+                    s
+                    for s in decision.diagnostics
+                    if s.title == "Initial model predictions"
+                )
+                points = initial.columns.index("Raw round points")
+                doubled = initial.columns.index("Doubling probability")
+                assert [row[points] for row in initial.rows] == [72.0, 36.0]
+                assert [row[doubled] for row in initial.rows] == pytest.approx(
+                    [1 / (1 + np.exp(2.0)), 0.5]
+                )
+            else:
+                assert not decision.diagnostics
+    # The first root shares its forward with native verification. The quiet
+    # decision and the leaves of all three searches run entirely in C++.
+    assert batch_sizes == [1, 1]

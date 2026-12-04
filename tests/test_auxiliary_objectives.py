@@ -16,6 +16,7 @@ from skyjo.learning import (
     buffer,
     checkpoint,
     losses,
+    model_diagnostics,
     objectives,
     observations,
     predictor,
@@ -27,6 +28,47 @@ from skyjo.learning import (
 from skyjo.simulation import play
 
 ALL = {name: 0.1 for name in objectives.OBJECTIVE_NAMES}
+
+
+@pytest.mark.parametrize(
+    "names,expected_columns",
+    [
+        ((), ()),
+        (
+            ("round_raw_score", "round_doubled"),
+            ("Raw round points", "Doubling probability"),
+        ),
+        (("round_score",), ("Charged round points",)),
+    ],
+)
+def test_initial_model_table_converts_available_heads_to_fixed_seat_order(
+    names, expected_columns
+):
+    def batch(values):
+        return torch.tensor([[0.0, 0.0, 0.0], values], dtype=torch.float32)
+
+    outputs = {
+        "round_raw_score": batch([-0.125, 0.25, 0.75]),
+        "round_doubled": batch([-np.log(3), 0, np.log(3)]),
+        "round_score": batch([0.0, 0.25, 0.75]),
+    }
+    section = model_diagnostics.initial_model_predictions(
+        batch([0.125, 0.25, 0.625]),
+        {name: outputs[name] for name in names},
+        player=1,
+        index=1,
+    )
+    assert section.columns == ("Seat", "Win probability", *expected_columns)
+    expected = {
+        "Seat": [1, 2, 3],
+        "Win probability": [0.625, 0.125, 0.25],
+        "Raw round points": [108, -18, 36],
+        "Doubling probability": [0.75, 0.25, 0.5],
+        "Charged round points": [204, -48, 36],
+    }
+    np.testing.assert_allclose(
+        section.rows, np.column_stack([expected[k] for k in section.columns])
+    )
 
 
 def terminal(scores, turn=0, stalled=()):

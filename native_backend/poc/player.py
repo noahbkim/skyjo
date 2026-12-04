@@ -3,7 +3,8 @@
 import numpy as np
 
 from skyjo.engine import game as sj
-from skyjo.search.player import root_win_estimates, search_action_section
+from skyjo.learning.model_diagnostics import initial_model_predictions
+from skyjo.search.player import search_diagnostics
 from skyjo.search.strategies import NodeView
 from skyjo.search.symmetry import ActionGroups, safe_to_merge_actions
 from skyjo.simulation.decisions import PlayerDecision
@@ -30,7 +31,9 @@ class NativeSearchPlayer:
         batch.set(0, pack(state), self.rng)
         # The first leaf is the root. Keep its original prediction before search
         # mixes in noise or replaces the priors with a uniform distribution.
-        root_values, root_policies = self.inference(*batch.advance())
+        root_values, root_policies, auxiliaries = self.inference.evaluate(
+            *batch.advance(), include_auxiliaries=diagnostics
+        )
         batch.submit(root_values, root_policies)
         while not batch.done():
             inputs = batch.advance()
@@ -47,24 +50,24 @@ class NativeSearchPlayer:
         sections = ()
         if diagnostics:
             view = _root_view(state, result, root_values[0], root_policies[0])
-            sections = (
-                search_action_section(
-                    view,
-                    model_policy=root_policies[0],
-                    action_probabilities=probabilities,
-                    training_policy=target,
-                    config=self.config,
-                    iterations=self.iterations,
-                    temperature=self.temperature,
-                    merge_symmetric_actions=self.config.merge_symmetric_actions
-                    and safe_to_merge_actions(state, 0)
-                    and result["restarts"] == 0,
-                    extra_metrics={
-                        "Tree nodes": result["nodes"],
-                        "Recycling restarts": result["restarts"],
-                    },
+            sections = search_diagnostics(
+                view,
+                initial=initial_model_predictions(
+                    root_values, auxiliaries, player=view.player
                 ),
-                root_win_estimates(view),
+                model_policy=root_policies[0],
+                action_probabilities=probabilities,
+                training_policy=target,
+                config=self.config,
+                iterations=self.iterations,
+                temperature=self.temperature,
+                merge_symmetric_actions=self.config.merge_symmetric_actions
+                and safe_to_merge_actions(state, 0)
+                and result["restarts"] == 0,
+                extra_metrics={
+                    "Tree nodes": result["nodes"],
+                    "Recycling restarts": result["restarts"],
+                },
             )
         return PlayerDecision(probabilities, sections, target)
 

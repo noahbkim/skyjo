@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 from rich.console import Console
-from textual.widgets import Button, Input
+from textual.widgets import Button, Collapsible, Input, Static
 
 from skyjo.engine import game as sj
 from skyjo.search.configuration import preset
@@ -51,11 +51,20 @@ def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
             reply = table.saved.frames[1]
             assert sj.get_player(reply.state) == 1
             assert reply.action is not None and sj.actions(reply.state)[reply.action]
-            metrics = reply.decision.diagnostics[0].metrics
+            metrics = next(
+                section.metrics
+                for section in reply.decision.diagnostics
+                if section.title == "Search debug details"
+            )
             assert metrics["Iterations"] == 512
             assert metrics["Temperature"] == 0
             if opponent["backend"] == "native":
                 assert metrics["Tree nodes"] > 0
+            foldout = table.query_one("#search-debug", Collapsible)
+            assert foldout.display and foldout.collapsed
+            foldout.collapsed = False
+            await pilot.pause()
+            assert table.query_one("#debug-content").region.height > 0
 
     asyncio.run(scenario())
 
@@ -370,28 +379,25 @@ def test_card_context_distinguishes_draw_from_reveal_and_take():
     assert render.current_card(session.state).plain.startswith("TAKEN FROM DISCARD")
 
 
-def test_wide_diagnostics_scroll_without_rounding_away_small_differences(tmp_path):
-    assert render.format_scalar(0.99999994) == "0.99999994"
-    assert render.format_scalar(0.0000000123456789) == "1.23456789e-08"
-
+def test_diagnostics_reflow_on_resize_without_losing_columns_or_precision(tmp_path):
     async def scenario():
         session = GameSession(
             [RandomPlayer()] * 2, seed=0, metadata=[{"name": "A"}, {"name": "B"}]
         )
+        note = "The probability and estimated value are shown for every legal action."
         proposal = PlayerDecision(
             RandomPlayer().get_action_probabilities(session.state),
             (
                 DiagnosticSection(
                     "Precise values",
-                    columns=tuple(f"Value {i}" for i in range(12)),
-                    rows=(
-                        (0.99999994, 0.123456789, 0.0000000123456789, 0.999999999) * 3,
-                    ),
+                    text=note,
+                    columns=("Action", *(f"Value {i}" for i in range(8))),
+                    rows=(("Below",) + (0.99999994, 0.0000000123456789) * 4,),
                 ),
             ),
         )
         app = SkyjoApp()
-        async with app.run_test(size=(120, 40)) as pilot:
+        async with app.run_test(size=(160, 40)) as pilot:
             screen = TableScreen(
                 session.recording,
                 session=session,
@@ -405,10 +411,22 @@ def test_wide_diagnostics_scroll_without_rounding_away_small_differences(tmp_pat
             screen.refresh_table()
             await pilot.pause()
             pane = screen.query_one("#diagnostics-pane")
-            assert pane.max_scroll_x > 0
-            pane.scroll_to(x=pane.max_scroll_x, animate=False)
-            await pilot.pause()
-            assert pane.scroll_x > 0
+            widget = screen.query_one("#diagnostics", Static)
+            for width in (160, 80, 42, 160):
+                await pilot.resize_terminal(width, 24)
+                await pilot.pause()
+                assert widget.size.width <= width
+                assert pane.max_scroll_x == 0
+                rendered = "\n".join(
+                    widget.render_line(i).text for i in range(widget.size.height)
+                )
+                assert rendered.count("Below") == rendered.count("Action")
+                assert (rendered.count("Below") > 1) == (width < 160)
+                for index in range(8):
+                    assert f"Value {index}" in rendered
+                assert rendered.count("1.23456789e-08") == 4
+                assert rendered.count("0.99999994") == 4
+                assert "".join(note.split()) in "".join(rendered.split())
 
     asyncio.run(scenario())
 
@@ -458,3 +476,105 @@ def test_action_highlighting_uses_exact_row_and_waits_for_commit():
         segment.text for segment in console.render(render.diagnostics(fallback))
     )
     assert fallback_text.count("▶") == 1
+
+
+@pytest.mark.parametrize("source", ["combined", "separate", "search_only"])
+def test_saved_search_results_reuse_only_recorded_model_values(source):
+    if source == "search_only":
+        wins = DiagnosticSection(
+            "Root win estimates",
+            columns=("Seat", "Search"),
+            rows=((1, 0.4),),
+            metrics={"Iterations": 512},
+        )
+        actions = DiagnosticSection(
+            "Native search action probabilities",
+            columns=("Action", "Probability"),
+            rows=(("Below", 1.0),),
+            row_actions=(0,),
+        )
+    else:
+        wins = DiagnosticSection(
+            "Root win estimates",
+            columns=("Seat", "Initial model", "Search"),
+            rows=((1, 0.3, 0.4),),
+        )
+        actions = DiagnosticSection(
+            "Search actions",
+            columns=(
+                "Action",
+                "Visits",
+                "Model prior",
+                "Search prior",
+                "Visit share",
+                "Training probability",
+                "Standard error",
+                "Custom metric",
+            ),
+            rows=(("Below", 42, 0.4, 0.345678912, 1.0, 1.0, 0.0, 8),),
+            row_actions=(0,),
+            metrics={"Iterations": 512},
+        )
+    sections = [actions, wins]
+    if source == "separate":
+        sections.append(
+            DiagnosticSection(
+                "Initial model predictions",
+                columns=("Seat", "Win probability", "Raw points"),
+                rows=((1, 0.3, 12),),
+            )
+        )
+    session = GameSession([None, None], seed=0, metadata=[{"name": "A"}, {"name": "B"}])
+    frame = session.recording.frames[0]
+    decision = PlayerDecision(
+        RandomPlayer().get_action_probabilities(frame.state), tuple(sections)
+    )
+    details = render.diagnostics(replace(frame, decision=decision, action=0))
+    console = Console(width=120)
+    visible = "".join(segment.text for segment in console.render(details.summary))
+    debugging = "".join(segment.text for segment in console.render(details.debug))
+    assert visible.index("Win probabilities after search") < visible.index(
+        actions.title
+    )
+    assert "Iterations" not in visible and "Iterations: 512" in debugging
+    assert "▶ Below" in visible
+    if source == "search_only":
+        assert "Initial model" not in visible
+    else:
+        assert visible.index("Initial model predictions") < visible.index(
+            "Win probabilities after search"
+        )
+        assert visible.count("0.3") == 1
+        assert "Model prior" in visible and "Custom metric" in visible
+        for name in (
+            "Search prior",
+            "Visit share",
+            "Training probability",
+            "Standard error",
+        ):
+            assert name not in visible and name in debugging
+        assert "▶ Below" in debugging and "0.345678912" in debugging
+    assert ("Raw points" in visible) == (source == "separate")
+
+
+def test_legacy_policy_forecast_precedes_policy_without_reordering_custom_sections():
+    session = GameSession([None, None], seed=0, metadata=[{"name": "A"}, {"name": "B"}])
+    frame = session.recording.frames[0]
+    policy = DiagnosticSection("Model policy (greedy selection)")
+    legacy = DiagnosticSection(
+        "Win estimates (fixed seat order)", metrics={"Seat 1": 0.7, "Seat 2": 0.3}
+    )
+    for forecast in (legacy, replace(legacy, metrics={"Confidence": 0.7})):
+        proposal = PlayerDecision(
+            RandomPlayer().get_action_probabilities(frame.state), (policy, forecast)
+        )
+        details = render.diagnostics(frame, proposal)
+        text = "".join(
+            segment.text for segment in Console(width=80).render(details.summary)
+        )
+        if forecast is legacy:
+            assert text.index("Initial model predictions") < text.index(policy.title)
+            assert "0.7" in text and "0.3" in text
+        else:
+            assert text.index(policy.title) < text.index(forecast.title)
+            assert "Confidence: 0.7" in text

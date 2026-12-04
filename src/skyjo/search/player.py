@@ -5,9 +5,14 @@ import numpy as np
 from skyjo.engine import game as sj
 from skyjo.simulation.decisions import DiagnosticSection, PlayerDecision
 
-from .batching import EvaluationWork
+from .batching import EvaluationWork, evaluate
 from .configuration import DEFAULT_SEARCH_CONFIG, SearchConfig
-from .evaluator import BoundaryEvaluator, Evaluator
+from .evaluator import (
+    BoundaryEvaluator,
+    Evaluator,
+    decision_evaluator,
+    initial_predictions,
+)
 from .mcts import run_mcts
 from .runner import search, search_steps
 from .strategies import NodeView
@@ -49,14 +54,14 @@ class SearchPlayer:
         return self.search(game_state).action_probabilities
 
     def get_decision(self, state, *, diagnostics=True):
-        return self._decision(self.search(state), diagnostics=diagnostics)
+        return evaluate(self.decision_steps(state, diagnostics=diagnostics))
 
     def decision_steps(
         self, state, *, diagnostics=False
     ) -> EvaluationWork[PlayerDecision]:
         result = yield from search_steps(
             state,
-            self.evaluator,
+            decision_evaluator(self.evaluator, state, diagnostics=diagnostics),
             self.iterations,
             config=self.config,
             temperature=self.temperature,
@@ -70,9 +75,17 @@ class SearchPlayer:
         probabilities = result.action_probabilities
         if not diagnostics:
             return PlayerDecision(probabilities, training_policy=result.training_policy)
-        sections = (
-            action_section(result, self.iterations, self.temperature),
-            root_win_estimates(result.summary),
+        root = result.roots[0]
+        sections = search_diagnostics(
+            result.summary,
+            initial=initial_predictions(root.model_prediction),
+            model_policy=root.model_prediction.policy,
+            action_probabilities=probabilities,
+            training_policy=result.training_policy,
+            config=root.context.config,
+            iterations=self.iterations,
+            temperature=self.temperature,
+            merge_symmetric_actions=root.effective_merge_symmetric_actions,
         )
         return PlayerDecision(probabilities, sections, result.training_policy)
 
@@ -89,37 +102,10 @@ class SearchPlayer:
         )
 
 
-def action_section(result, iterations, temperature):
-    root = result.roots[0]
-    return search_action_section(
-        result.summary,
-        model_policy=root.model_prediction.policy,
-        action_probabilities=result.action_probabilities,
-        training_policy=result.training_policy,
-        config=root.context.config,
-        iterations=iterations,
-        temperature=temperature,
-        merge_symmetric_actions=root.effective_merge_symmetric_actions,
-    )
-
-
-def root_win_estimates(view: NodeView) -> DiagnosticSection:
-    return DiagnosticSection(
-        "Root win estimates",
-        text="Fixed seat order.",
-        columns=("Seat", "Initial model", "Search"),
-        rows=tuple(
-            (seat, float(model), float(value))
-            for seat, (model, value) in enumerate(
-                zip(view.model_value, view.state_value, strict=True), start=1
-            )
-        ),
-    )
-
-
-def search_action_section(
+def search_diagnostics(
     view: NodeView,
     *,
+    initial: DiagnosticSection,
     model_policy,
     action_probabilities,
     training_policy,
@@ -128,8 +114,8 @@ def search_action_section(
     temperature,
     merge_symmetric_actions,
     extra_metrics=None,
-) -> DiagnosticSection:
-    """Present group-owned statistics and distinct acting/training policies once."""
+) -> tuple[DiagnosticSection, ...]:
+    """Present the root forecasts, search results and optional debug details."""
     total_visits = view.visits.sum()
     columns = (
         "Action",
@@ -179,8 +165,21 @@ def search_action_section(
                     row += ("",)
                 rows.append(row)
                 row_actions.append(action)
-    return DiagnosticSection(
+    estimates = DiagnosticSection(
+        "Win probabilities after search",
+        columns=("Seat", "Win probability"),
+        rows=tuple(
+            (seat, float(value)) for seat, value in enumerate(view.state_value, start=1)
+        ),
+    )
+    actions = DiagnosticSection(
         "Search actions",
+        columns=columns,
+        rows=tuple(rows),
+        row_actions=tuple(row_actions),
+    )
+    debug = DiagnosticSection(
+        "Search debug details",
         text="Visit share is the fraction of visits to each group. Search value is "
         "the acting seat's estimated win probability (— = unevaluated). Search "
         "prior includes any root noise. Selection probability governs the move. "
@@ -203,7 +202,5 @@ def search_action_section(
             "Replicas": config.replicas,
             **(extra_metrics or {}),
         },
-        columns=columns,
-        rows=tuple(rows),
-        row_actions=tuple(row_actions),
     )
+    return initial, estimates, actions, debug

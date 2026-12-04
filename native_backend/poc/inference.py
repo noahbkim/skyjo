@@ -37,19 +37,32 @@ class Inference:
 
     def _torch(self, arrays):
         output = self.model(*(torch.from_numpy(x) for x in arrays))
-        return output.value.numpy(), torch.softmax(output.policy_logits, -1).numpy()
+        return (
+            output.value.numpy(),
+            torch.softmax(output.policy_logits, -1).numpy(),
+            getattr(output, "auxiliary_outputs", {}),
+        )
+
+    def __call__(self, spatial, nonspatial, masks):
+        values, policies, _ = self.evaluate(spatial, nonspatial, masks)
+        return values, policies
 
     @torch.inference_mode()
-    def __call__(self, spatial, nonspatial, masks):
+    def evaluate(self, spatial, nonspatial, masks, *, include_auxiliaries=False):
+        """Optionally read the PyTorch auxiliary heads for an interactive root."""
         start = time.perf_counter()
         arrays = spatial, nonspatial, masks
+        auxiliary_outputs = {}
         if self.native is None:
-            values, policies = self._torch(arrays)
+            values, policies, auxiliary_outputs = self._torch(arrays)
         else:
             values, policies = self.native.evaluate(*arrays)
             if self.verification is None and len(spatial):
                 check_start = time.perf_counter()
-                expected = self._torch(arrays)
+                expected_values, expected_policies, auxiliary_outputs = self._torch(
+                    arrays
+                )
+                expected = expected_values, expected_policies
                 for name, actual, reference in zip(
                     ("value", "policy"), (values, policies), expected, strict=True
                 ):
@@ -64,7 +77,9 @@ class Inference:
                     "max_policy_error": float(np.max(np.abs(policies - expected[1]))),
                     "seconds": time.perf_counter() - check_start,
                 }
+            elif include_auxiliaries and self.model.auxiliary_heads:
+                _, _, auxiliary_outputs = self._torch(arrays)
         self.seconds += time.perf_counter() - start
         self.calls += 1
         self.positions += len(spatial)
-        return values, policies
+        return values, policies, auxiliary_outputs if include_auxiliaries else {}

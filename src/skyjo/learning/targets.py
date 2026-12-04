@@ -64,6 +64,7 @@ def summarize_round(
 
 ROUND_SCORE_MIN = -48.0
 ROUND_SCORE_RANGE = 336.0
+RAW_ROUND_SCORE_SCALE = 144.0
 
 
 def normalize_round_scores(scores: np.ndarray) -> np.ndarray:
@@ -82,9 +83,9 @@ def auxiliary_targets(
         if name == "round_score":
             result[name] = normalize_round_scores(np.roll(summary.scores, shift))
         elif name == "round_raw_score":
-            result[name] = (np.roll(summary.raw_scores, shift) / 144.0).astype(
-                np.float32
-            )
+            result[name] = (
+                np.roll(summary.raw_scores, shift) / RAW_ROUND_SCORE_SCALE
+            ).astype(np.float32)
         elif name == "round_doubled":
             result[name] = np.roll(summary.doubled, shift).astype(np.float32)
     return result

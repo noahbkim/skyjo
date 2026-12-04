@@ -1,11 +1,15 @@
 """Presentation of fixed seats and renderer-independent diagnostics."""
 
+from dataclasses import dataclass, replace
+
+from rich import box
+from rich.cells import cell_len
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
 from skyjo.engine import game as sj
-from skyjo.simulation.decisions import policy_section
+from skyjo.simulation.decisions import DiagnosticSection, policy_section
 
 PHASES = (
     "Reveal second card",
@@ -101,11 +105,25 @@ def board(state, seat, name):
     return table
 
 
+@dataclass
+class DecisionDetails:
+    summary: Group | Text
+    debug: Group | None = None
+
+    def __rich_console__(self, console, options):
+        yield self.summary
+        if self.debug:
+            yield Text("Search debug details", style="bold")
+            yield self.debug
+
+
 def diagnostics(frame, proposal=None):
     decision = proposal or frame.decision
     if decision is None:
-        return Text(
-            "No diagnostics at this position.\nStep back to inspect a completed decision."
+        return DecisionDetails(
+            Text(
+                "No diagnostics at this position.\nStep back to inspect a completed decision."
+            )
         )
     sections = decision.diagnostics or (
         policy_section(
@@ -119,66 +137,244 @@ def diagnostics(frame, proposal=None):
         output.append(
             Text(f"Chosen: {sj.get_action_name(frame.action)}", style="bold cyan")
         )
+    sections, debug = _display_sections(sections)
+    selected_action = None if proposal else frame.action
     for section in sections:
         output.append(Text(section.title, style="bold"))
-        if section.text:
-            output.append(Text(section.text))
-        for key, value in section.metrics.items():
-            output.append(Text(f"{key}: {format_scalar(value)}"))
+        output.extend(_section_contents(section, selected_action))
+    debug_contents = []
+    for section in debug:
         if section.columns:
-            output.append(diagnostic_table(section, None if proposal else frame.action))
-    return Group(*output)
-
-
-def diagnostic_table(section, selected_action):
-    table = Table()
-    widths = []
-    for index, heading in enumerate(section.columns):
-        values = [row[index] for row in section.rows]
-        numeric = bool(values) and all(
-            value is None or value == "" or isinstance(value, (int, float))
-            for value in values
-        )
-        width = max([len(heading), *(len(format_scalar(value)) for value in values)])
-        if not numeric:
-            width = min(width, 32)
-        if index == 0 and section.row_actions:
-            width += 2  # Reserve the selection marker without shifting row labels.
-        widths.append(width)
-        table.add_column(
-            heading,
-            width=width,
-            no_wrap=numeric,
-            justify="right" if numeric else "left",
-        )
-    # Preserve complete numbers; the containing pane scrolls horizontally.
-    table.min_width = sum(widths) + 3 * len(widths) + 1
-    for index, row in enumerate(section.rows):
-        cells = [Text(format_scalar(value)) for value in row]
-        style = None
-        if section.row_actions:
-            action = section.row_actions[index]
-            selected = action is not None and action == selected_action
-            cells[0] = Text("▶ " if selected else "  ") + cells[0]
-            style = (
-                "bold cyan reverse" if selected else "bold" if action is None else None
-            )
-        table.add_row(*cells, style=style)
-    return table
-
-
-def diagnostic_width(content):
-    """Minimum viewport width needed to preserve every numeric table column."""
-    if not isinstance(content, Group):
-        return 0
-    return max(
-        (
-            item.min_width or 0
-            for item in content.renderables
-            if isinstance(item, Table)
-        ),
-        default=0,
+            debug_contents.append(Text(section.title, style="bold"))
+        debug_contents.extend(_section_contents(section, selected_action))
+    return DecisionDetails(
+        Group(*output), Group(*debug_contents) if debug_contents else None
     )
+
+
+def _section_contents(section, selected_action):
+    if section.columns:
+        yield DiagnosticTable(section, selected_action)
+    if section.text:
+        yield Text(section.text)
+    for key, value in section.metrics.items():
+        yield Text(f"{key}: {format_scalar(value)}")
+
+
+def _select_columns(section, names):
+    indices = [section.columns.index(name) for name in names]
+    return replace(
+        section,
+        columns=tuple(names),
+        rows=tuple(tuple(row[index] for index in indices) for row in section.rows),
+    )
+
+
+def _action_tables(section):
+    """Separate acting statistics from search and training internals."""
+    primary = (
+        "Action",
+        "Selection probability",
+        "Visits",
+        "Search value",
+        "Model prior",
+    )
+    secondary = {
+        "Search prior",
+        "Visit share",
+        "Training probability",
+        "Standard error",
+    }
+    ordered = [name for name in primary if name in section.columns]
+    ordered.extend(
+        name
+        for name in section.columns
+        if name not in primary and name not in secondary
+    )
+    extra = [name for name in section.columns if name in secondary]
+    details = _select_columns(section, ["Action", *extra]) if extra else None
+    if details:
+        details = replace(details, title="Additional action statistics")
+    return _select_columns(section, ordered), details
+
+
+def _legacy_policy_wins(section):
+    seats = range(1, len(section.metrics) + 1)
+    if (
+        section.columns
+        or len(seats) < 2
+        or section.metrics.keys() != {f"Seat {seat}" for seat in seats}
+        or any(type(value) not in (float, int) for value in section.metrics.values())
+    ):
+        return None
+    return replace(
+        section,
+        title="Initial model predictions",
+        columns=("Seat", "Win probability"),
+        rows=tuple((seat, section.metrics[f"Seat {seat}"]) for seat in seats),
+        metrics={},
+    )
+
+
+def _display_sections(sections):
+    """Present saved model and search data in order, retaining custom sections."""
+    models = [
+        section for section in sections if section.title == "Initial model predictions"
+    ]
+    wins, remaining, debug = [], [], []
+    for section in sections:
+        if section.title == "Initial model predictions":
+            continue
+        if section.title == "Win estimates (fixed seat order)":
+            model = _legacy_policy_wins(section)
+            if model:
+                models.append(model)
+            else:
+                remaining.append(section)
+            continue
+        if section.title == "Win probabilities after search":
+            wins.append(section)
+            continue
+        if section.title == "Search debug details":
+            debug.append(section)
+            continue
+        is_wins = section.title == "Root win estimates" and {"Seat", "Search"} <= set(
+            section.columns
+        )
+        is_actions = section.title in {
+            "Search actions",
+            "Native search action probabilities",
+        } and section.columns[:1] == ("Action",)
+        if not (is_wins or is_actions):
+            remaining.append(section)
+            continue
+        # Older recordings kept settings and explanations on the result tables.
+        if section.text or section.metrics:
+            debug.append(
+                DiagnosticSection(
+                    section.title, text=section.text, metrics=section.metrics
+                )
+            )
+            section = replace(section, metrics={}, text="")
+        if is_wins:
+            if "Initial model" in section.columns:
+                if not models:
+                    saved_model = _select_columns(section, ("Seat", "Initial model"))
+                    models.append(
+                        replace(
+                            saved_model,
+                            title="Initial model predictions",
+                            columns=("Seat", "Win probability"),
+                        )
+                    )
+                section = _select_columns(
+                    section,
+                    [name for name in section.columns if name != "Initial model"],
+                )
+            names = tuple(
+                "Win probability" if name == "Search" else name
+                for name in section.columns
+            )
+            wins.append(
+                replace(section, title="Win probabilities after search", columns=names)
+            )
+        else:
+            main, statistics = _action_tables(section)
+            remaining.append(main)
+            if statistics:
+                debug.insert(0, statistics)
+    return [*models, *wins, *remaining], debug
+
+
+@dataclass
+class DiagnosticTable:
+    section: DiagnosticSection
+    selected_action: int | None
+
+    def __rich_console__(self, console, options):
+        """Flow columns into successive tables, retaining the row label in each."""
+        widths = []
+        numeric = []
+        for index, heading in enumerate(self.section.columns):
+            values = [row[index] for row in self.section.rows]
+            numeric.append(
+                bool(values)
+                and all(
+                    value in (None, "") or isinstance(value, (int, float))
+                    for value in values
+                )
+            )
+            width = max(
+                [
+                    max(map(cell_len, heading.split()), default=1),
+                    *(cell_len(format_scalar(value)) for value in values),
+                ]
+            )
+            if index == 0 and self.section.row_actions:
+                width += 2  # Reserve space for the chosen-action marker.
+            widths.append(width if numeric[-1] else min(width, 32))
+
+        label_width = widths[0]
+        columns = [0]
+        if len(widths) > 1:
+            widths[0] = min(widths[0], max(1, options.max_width // 2))
+        # Adjacent columns share two cells of whitespace.
+        used = widths[0]
+        for index in range(1, len(widths)):
+            if len(columns) > 1 and used + widths[index] + 2 > options.max_width:
+                yield self._table(
+                    columns, widths, numeric, options.max_width - used, label_width
+                )
+                columns = [0]
+                used = widths[0]
+            columns.append(index)
+            used += widths[index] + 2
+        yield self._table(
+            columns, widths, numeric, options.max_width - used, label_width
+        )
+
+    def _table(self, columns, widths, numeric, space, label_width):
+        table = Table(
+            box=box.SIMPLE_HEAD, show_edge=False, padding=(0, 0, 0, 1), pad_edge=False
+        )
+        for column in columns:
+            heading = self.section.columns[column]
+            # Keep row labels on one line before spending spare space on headings.
+            preferred = max(cell_len(heading), label_width if column == 0 else 0)
+            extra = min(max(0, space), max(0, preferred - widths[column]))
+            table.add_column(
+                Text(heading),
+                max_width=widths[column] + extra,
+                overflow="fold",
+                justify="right" if numeric[column] else "left",
+            )
+            space -= extra
+        for index, row in enumerate(self.section.rows):
+            if len(columns) < len(widths) and self.section.row_actions:
+                # Per-group metrics are deliberately blank on individual actions.
+                # Keep the chosen action as a landmark across every column group.
+                action = self.section.row_actions[index]
+                if (
+                    action is not None
+                    and action != self.selected_action
+                    and all(row[column] == "" for column in columns[1:])
+                ):
+                    continue
+            cells = [Text(format_scalar(row[column])) for column in columns]
+            style = None
+            if self.section.row_actions:
+                action = self.section.row_actions[index]
+                selected = action is not None and action == self.selected_action
+                cells[0] = Text("▶ " if selected else "  ") + cells[0]
+                style = (
+                    "bold cyan reverse"
+                    if selected
+                    else "bold"
+                    if action is None
+                    else None
+                )
+            table.add_row(*cells, style=style)
+        return table
 
 
 def format_scalar(value):

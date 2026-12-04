@@ -15,8 +15,10 @@ Label { height: auto; margin-top: 1; }
 #deck-summary { width: 2fr; height: 4; border: round $primary-muted; }
 #table-content { height: 1fr; }
 #boards-pane { height: auto; max-height: 50%; }
-#diagnostics-pane { height: 1fr; border-top: solid $primary-muted; padding: 0 1; overflow-x: auto; }
-#diagnostics { width: auto; min-width: 100%; }
+#diagnostics-pane { height: 1fr; border-top: solid $primary-muted; padding: 0 1; overflow-x: hidden; }
+#diagnostics, #debug-content { width: 1fr; }
+#search-debug { border: none; padding: 0; }
+#search-debug > Contents { padding: 0 0 0 2; }
 #boards { grid-size: 2; grid-rows: 10; height: auto; }
 .board { height: 10; padding: 0 1; }
 .panel-title { text-style: bold; color: $accent; }

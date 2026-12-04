@@ -101,35 +101,34 @@ After an AI move, the live table shows that move's diagnostics. The heading
 identifies the player and the position searched. In history, each position
 shows its own decision.
 
-Both search backends use one action table with group totals followed by indented
-member actions; singleton groups occupy one row. Model prior is the original
-model policy (summed on group rows); search prior is the effective group prior,
-including configured root noise. Visits and visit share (`visits / total visits`)
-describe search usage before temperature. Selection probability is the actual
-distribution from the configured action strategy, summed on group rows. The
-default applies temperature to visits; other strategies select by value or a
-Gumbel winner. Training probability shows the separate learning target. Search
-value is the acting seat's estimated win probability; unevaluated groups display `—`. Group-only
-statistics are blank on member rows because search does not evaluate them
-independently. Root win estimates compare initial model and updated search values
-in fixed seat order. Iterations, temperature, and whether symmetry merging was
-actually enabled appear once above the action table. Native search also reports
-the number of tree nodes and any restarts for deck recycling. Even at large
-search budgets, symmetry remains enabled unless an explored path encounters deck-recycling risk;
-that single-tree search restarts without grouping. Replica searches retain the
-conservative whole-budget safety check so every replica uses the same partition.
-When replicas are enabled, a standard-error column measures search variability,
-not model bias. See [search strategies](search-strategies.md).
+**Initial model predictions** shows each seat's forecast before search.
+CP13 predicts full-game win probability, raw round points before doubling, and
+the probability of doubling. Win probability includes shared credit for tied
+games. Checkpoints with a charged-score head also show expected points after
+penalties. Older recordings display the forecasts they saved.
+
+**Win probabilities after search** shows how the search evaluates each seat.
+**Search actions** highlights the move played and shows its selection probability,
+visit count, estimated win probability and original model prior. Group rows
+combine equivalent actions. Indented rows show the individual moves. Visits and
+search values belong to the group. An unevaluated group displays `—` for its
+search value.
+
+Expand **Search debug details** at the bottom for the effective priors used
+during search, visit shares, training probabilities and any replica standard
+errors. This section also contains the exploration strategy, temperature and
+iteration count. Native search records tree size and any restarts for deck
+recycling. [Search strategies](search-strategies.md)
 
 Policy players show model prior alongside their greedy selection distribution.
 Group-normalized checkpoints select the symmetry group with greatest total
 probability, then its representative action. Historical per-action checkpoints
 retain individual-action argmax. The diagnostic text identifies which is used.
 Probability-only and human decisions use a simple action/probability table.
-Numeric diagnostics display nine significant digits, with horizontal scrolling
-for wide tables rather than truncating numbers. Player-supplied diagnostics take
-precedence over the generic action-selection panel. Older recordings retain their
-saved diagnostic tables; their sections are not reconstructed or migrated.
+Diagnostic tables fit the pane width. When the columns do not fit side by side,
+they continue underneath with the seat or action label repeated. Widening the
+terminal brings the columns back together. Numeric values retain nine significant
+digits. Live games and saved recordings use the same layout.
 
 At every terminal width, boards sit above full-width diagnostics in a two-column
 grid. The board pane fits its content up to half the available content height,
@@ -214,8 +213,8 @@ recording stores the backend that actually played in the seat's `backend` field.
 
 `uniform_group_priors = true` replaces the policy prior with equal probability
 for every effective search group at every decision node. Model value estimates
-remain in use. Diagnostics retain the original **Model prior** and show the
-effective **Search prior**, with **Prior: Uniform groups** identifying the mode.
+remain in use. **Search actions** shows the original **Model prior**. Expand
+**Search debug details** for the effective **Search prior** and the prior mode.
 Use `dirichlet_epsilon = 0` for strictly uniform search priors; configured root
 noise is otherwise mixed in as usual. If symmetry merging is disabled or falls
 back for recycling safety, each legal action forms its own singleton group.

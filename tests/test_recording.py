@@ -202,7 +202,12 @@ def test_search_diagnostics_share_the_same_search_and_rng(uniform):
     plain = b.get_decision(state, diagnostics=False)
     np.testing.assert_array_equal(detailed.probabilities, plain.probabilities)
     assert a.rng.bit_generator.state == b.rng.bit_generator.state
-    actions, values = detailed.diagnostics
+    initial, values, actions, debug = detailed.diagnostics
+    assert initial.title == "Initial model predictions"
+    assert initial.rows == ((1, 0.5), (2, 0.5))
+    assert debug.title == "Search debug details"
+    assert debug.metrics["Iterations"] == 12
+    assert not actions.metrics
     assert sum(row[3] for row in actions.rows) == 12
     assert sum(row[4] for row in actions.rows) == pytest.approx(1)
     assert all(row[4] == row[3] / 12 for row in actions.rows)
@@ -213,7 +218,7 @@ def test_search_diagnostics_share_the_same_search_and_rng(uniform):
         float(detailed.probabilities[action]) for action in actions.row_actions
     ]
     assert sum(row[1] for row in actions.rows) == pytest.approx(1)
-    assert values.title == "Root win estimates"
+    assert values.title == "Win probabilities after search"
 
 
 @pytest.mark.parametrize("temperature", [0, 0.5])
@@ -254,7 +259,7 @@ def test_grouped_diagnostics_preserve_model_search_and_selection_meanings(
         rng=np.random.default_rng(45),
     ).run_mcts(state)
     decision = player.get_decision(state)
-    actions, values = decision.diagnostics
+    initial, values, actions, _ = decision.diagnostics
     summaries = [row for row in actions.rows if row[3] != ""]
     assert len(summaries) == len(reference.action_groups.members)
     assert sum(row[3] for row in summaries) == 2
@@ -294,12 +299,8 @@ def test_grouped_diagnostics_preserve_model_search_and_selection_meanings(
             if len(group) > 1:
                 assert row[2:5] == ("", "", "")
                 assert row[6] == ""
-    assert values.rows == tuple(
-        (i + 1, float(model), float(search))
-        for i, (model, search) in enumerate(
-            zip(reference.model_prediction.value, reference.state_value, strict=True)
-        )
-    )
+    assert initial.rows == tuple(enumerate(reference.model_prediction.value, start=1))
+    assert values.rows == tuple(enumerate(reference.state_value, start=1))
     np.testing.assert_array_equal(
         decision.probabilities, reference.policy_targets(temperature)
     )
@@ -366,7 +367,7 @@ def test_consolidated_diagnostics_preserve_strategy_targets_and_replica_estimate
 
     result = player().search(state)
     decision = player().get_decision(state)
-    actions, values = decision.diagnostics
+    _, values, actions, _ = decision.diagnostics
     view = result.summary
     assert sum(row[3] for row in actions.rows) == 32
     assert actions.columns[7] == "Training probability"
@@ -378,7 +379,7 @@ def test_consolidated_diagnostics_preserve_strategy_targets_and_replica_estimate
         if config.replicas > 1:
             assert actions.columns[8] == "Standard error"
             assert row[8] == float(view.standard_error[index, view.player])
-    assert [row[2] for row in values.rows] == list(view.state_value)
+    assert [row[1] for row in values.rows] == list(view.state_value)
     np.testing.assert_array_equal(decision.training_policy, result.training_policy)
 
 
@@ -443,10 +444,25 @@ def test_model_seats_load_checkpoints_and_produce_distinct_diagnostics(
     session = prepare_session(MatchConfig(seats, seed=0))
     policy_decision = session.propose()
     assert np.count_nonzero(policy_decision.probabilities) == 1
-    assert policy_decision.diagnostics[0].title.startswith("Model policy")
+    assert [section.title for section in policy_decision.diagnostics] == [
+        "Initial model predictions",
+        "Model policy (greedy selection)",
+    ]
     session.advance(policy_decision)
     search_decision = session.propose()
-    assert search_decision.diagnostics[0].title == "Search actions"
+    assert [section.title for section in search_decision.diagnostics] == [
+        "Initial model predictions",
+        "Win probabilities after search",
+        "Search actions",
+        "Search debug details",
+    ]
+    for decision in (policy_decision, search_decision):
+        assert decision.diagnostics[0].columns == (
+            "Seat",
+            "Win probability",
+            "Raw round points",
+            "Doubling probability",
+        )
     assert (
         session.recording.players[0]["checkpoint_sha256"]
         == session.recording.players[1]["checkpoint_sha256"]

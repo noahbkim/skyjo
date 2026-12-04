@@ -1,17 +1,24 @@
 """Neural adapters for the NumPy search and simulation contracts."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 import torch
 
 from skyjo.engine import game as sj
 from skyjo.search.batching import EvaluationRequest, evaluate
-from skyjo.search.evaluator import Evaluator, Prediction
+from skyjo.search.evaluator import (
+    Evaluator,
+    Prediction,
+    decision_evaluator,
+    initial_predictions,
+)
 from skyjo.search.symmetry import ActionGroups
 from skyjo.simulation.decisions import DiagnosticSection, PlayerDecision
 
 from . import batches, skynet
+from .model_diagnostics import initial_model_predictions
 
 
 class LocalPredictor:
@@ -29,8 +36,13 @@ class LocalPredictor:
         self.model = model
         self.max_batch_size = max_batch_size
 
+    def with_root_diagnostics(self, state: sj.Skyjo):
+        return _RootPredictor(self, state)
+
     @torch.inference_mode()
-    def evaluate(self, states: Sequence[sj.Skyjo]) -> list[Prediction]:
+    def evaluate(
+        self, states: Sequence[sj.Skyjo], *, diagnostic_root: sj.Skyjo | None = None
+    ) -> list[Prediction]:
         if not states:
             return []
         if not self.fixed_eval_mode:
@@ -46,11 +58,31 @@ class LocalPredictor:
             )
             values = output.value.cpu().numpy()
             policies = torch.softmax(output.policy_logits, dim=-1).cpu().numpy()
-            predictions.extend(
-                Prediction(np.roll(value, sj.get_player(state)), policy)
-                for state, value, policy in zip(selected, values, policies, strict=True)
-            )
+            for index, (state, value, policy) in enumerate(
+                zip(selected, values, policies, strict=True)
+            ):
+                player = sj.get_player(state)
+                initial = None
+                if state is diagnostic_root:
+                    initial = initial_model_predictions(
+                        output.value,
+                        getattr(output, "auxiliary_outputs", {}),
+                        player=player,
+                        index=index,
+                    )
+                predictions.append(Prediction(np.roll(value, player), policy, initial))
         return predictions
+
+
+@dataclass(frozen=True, slots=True)
+class _RootPredictor:
+    """Decode the initial model table only for the live decision's root state."""
+
+    predictor: LocalPredictor
+    root: sj.Skyjo
+
+    def evaluate(self, states: Sequence[sj.Skyjo]) -> list[Prediction]:
+        return self.predictor.evaluate(states, diagnostic_root=self.root)
 
 
 class PolicyPlayer:
@@ -72,7 +104,8 @@ class PolicyPlayer:
         return evaluate(self.decision_steps(state, diagnostics=diagnostics))
 
     def decision_steps(self, state, *, diagnostics=False):
-        predictions = yield EvaluationRequest(self.evaluator, [state])
+        evaluator = decision_evaluator(self.evaluator, state, diagnostics=diagnostics)
+        predictions = yield EvaluationRequest(evaluator, [state])
         prediction = predictions[0]
         legal = np.flatnonzero(sj.actions(state))
         probabilities = np.zeros(sj.MASK_SIZE, dtype=np.float32)
@@ -83,6 +116,7 @@ class PolicyPlayer:
         return PlayerDecision(
             probabilities,
             (
+                initial_predictions(prediction),
                 DiagnosticSection(
                     "Model policy (greedy selection)",
                     text="Selection maximizes total probability per symmetry group."
@@ -98,13 +132,6 @@ class PolicyPlayer:
                         for action in legal
                     ),
                     row_actions=tuple(map(int, legal)),
-                ),
-                DiagnosticSection(
-                    "Win estimates (fixed seat order)",
-                    metrics={
-                        f"Seat {i + 1}": float(value)
-                        for i, value in enumerate(prediction.value)
-                    },
                 ),
             )
             if diagnostics

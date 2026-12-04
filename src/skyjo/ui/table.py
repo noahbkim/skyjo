@@ -10,7 +10,16 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Input, Label, Select, Static
+from textual.widgets import (
+    Button,
+    Collapsible,
+    Footer,
+    Header,
+    Input,
+    Label,
+    Select,
+    Static,
+)
 
 from skyjo.engine import game as sj
 from skyjo.simulation import recording
@@ -101,6 +110,8 @@ class TableScreen(Screen):
                     id="diagnostics-title", classes="panel-title", markup=False
                 )
                 yield Static(id="diagnostics")
+                with Collapsible(title="Search debug details", id="search-debug"):
+                    yield Static(id="debug-content")
         yield Static("", id="table-message", markup=False)
         with Horizontal(classes="toolbar"):
             yield Input(placeholder="Save a copy to…", id="save-path")
@@ -152,7 +163,7 @@ class TableScreen(Screen):
         proposal = self.proposal if self.at_live else None
         previous = self.saved.frames[self.cursor - 1] if self.cursor else None
         detail_frame = frame
-        title = "Decision details · scroll ↔ for columns"
+        title = "Decision details"
         if (
             self.session
             and self.at_live
@@ -166,9 +177,9 @@ class TableScreen(Screen):
             title = f"Previous move · {name} · Position {self.cursor}"
         self.query_one("#diagnostics-title", Static).update(title)
         details = render.diagnostics(detail_frame, proposal)
-        widget = self.query_one("#diagnostics", Static)
-        widget.styles.min_width = render.diagnostic_width(details)
-        widget.update(details)
+        self.query_one("#diagnostics", Static).update(details.summary)
+        self.query_one("#search-debug", Collapsible).display = details.debug is not None
+        self.query_one("#debug-content", Static).update(details.debug or "")
         self.query_one("#toggle-play", Button).label = (
             "Pause" if self.playing else "Play"
         )
