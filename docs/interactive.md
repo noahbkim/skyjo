@@ -5,6 +5,26 @@ session owns environment and action-selection RNGs and advances one engine
 decision at a time. Each configured model seat has its own search RNG. Existing
 batch simulation APIs and training replay datasets retain their contracts.
 
+## Play against CP13
+
+Run `uv run --locked --no-dev python -m skyjo.ui` from the repository root and
+select **Play**. The second seat uses the bundled December 3 warm-start CP13
+checkpoint. It runs on CPU with PyTorch and searches 512 iterations per move,
+with zero temperature and no root noise. On a short terminal, scroll inside the
+board pane to reach **Below** and **Right** for the opening reveal.
+
+CP13 earned 56.9% win credit against the 99,484-parameter CP37 reference over
+384 full games (paired 95% interval 51.9%–61.8%). Each seed was played from
+both seats, with half credit for ties. CP13 scored 50.0% against the earlier
+204k CP11 over another 384 games, so their relative strength is still unresolved.
+The bundled file contains the inference weights from the 204,156-parameter
+CP13 source checkpoint with SHA-256
+`d3f7fd483552df4be8f5672b66ca2d287dd6457aa04195e391845a0ee95a77f3`.
+
+To change the opponent, expand the second seat on the setup screen or pass a
+matchup with `--preset`. For example, `--preset configs/interactive.toml`
+selects the random opponent.
+
 ## Table controls
 
 Use Left/Right to step, Space for playback, `[`/`]` to change rounds and `l`

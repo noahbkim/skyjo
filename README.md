@@ -4,20 +4,31 @@ Play Skyjo, train a neural player through self-play, or compare checkpoints.
 The default trainer uses Python search and PyTorch. The optional C++ backend
 accelerates two-player search and inference on CPU. [Native setup](native_backend/README.md)
 
-## Quick start
+## Play against the AI
 
-With Python 3.12+ and [uv](https://docs.astral.sh/uv/), run these from the repository root.
+From the repository root, launch the terminal game with uv. It sets up Python 3.12
+and the game dependencies on the first run. [Install uv](https://docs.astral.sh/uv/)
+
+```sh
+uv run --locked --no-dev python -m skyjo.ui
+```
+
+Press **Enter** on **Play** for a two-player game against CP13, the bundled
+204,156-parameter opponent. Choose **Below** or **Right** for your opening
+reveal. The AI takes its turn automatically. Change the seed on the setup
+screen for a different deal.
+[Game rules](RULES.md) · [Controls and model results](docs/interactive.md)
+
+## Train and test
 
 ```sh
 uv sync --locked --group dev
-uv run python -m skyjo.ui                        # Play, watch or replay a game
 uv run python distributed_main.py --config configs/smoke.toml --allow-dirty
 uv run pytest
 ```
 
 The smoke recipe plays two games, fits the model and saves a checkpoint and
 replay under `.runs/`. Use a clean commit for a recorded research run.
-[Game rules](RULES.md) · [Terminal controls](docs/interactive.md#table-controls)
 
 ## Repository map
 

@@ -1,0 +1,21 @@
+# Search settings from the CP13 full-game face-offs.
+version = 1
+seed = 0
+
+[[seats]]
+name = "You"
+kind = "human"
+
+[[seats]]
+name = "CP13 (204k)"
+kind = "search"
+checkpoint = "cp13-204k.pth"
+iterations = 512
+temperature = 0.0
+
+[seats.search]
+c_puct = 1.0
+fpu_reduction = 0.0
+group_root_noise = false
+dirichlet_epsilon = 0.0
+target_strategy = "visits"

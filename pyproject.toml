@@ -21,7 +21,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"skyjo.ui" = ["*.tcss"]
+"skyjo.ui" = ["*.tcss", "assets/*.toml", "assets/*.pth"]
 
 [tool.pytest.ini_options]
 # Native extension tests run separately after compilation.
