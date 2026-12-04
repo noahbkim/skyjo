@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from skyjo.simulation.decisions import PlayerDecision, get_decision
 from skyjo.simulation.jobs import GameRandomStreams
 from skyjo.simulation.player import RandomPlayer
 from skyjo.simulation.session import GameSession
+from skyjo.ui.app import DEFAULT_PRESET
 from skyjo.ui.config import (
     MatchConfig,
     SeatConfig,
@@ -303,6 +305,30 @@ def test_grouped_diagnostics_preserve_model_search_and_selection_meanings(
     )
 
 
+def test_each_unseeded_game_records_a_seed_that_reproduces_the_deal_and_reply(
+    monkeypatch,
+):
+    human, bot = load_preset(DEFAULT_PRESET).seats
+    config = MatchConfig((human, replace(bot, iterations=8, backend="python")))
+    seeds = iter([0, 193])
+    monkeypatch.setattr("secrets.randbits", lambda bits: next(seeds))
+
+    first = prepare_session(config)
+    second = prepare_session(config)
+    assert (first.recording.seed, second.recording.seed) == (0, 193)
+    assert sj.hash_skyjo(first.state) != sj.hash_skyjo(second.state)
+
+    for original in (first, second):
+        replay = prepare_session(replace(config, seed=original.recording.seed))
+        for session in (original, replay):
+            session.advance(action=sj.MASK_FLIP_SECOND_BELOW)
+            session.advance(session.propose())
+        assert (
+            recording.to_dict(original.recording)["frames"]
+            == recording.to_dict(replay.recording)["frames"]
+        )
+
+
 def test_preset_paths_settings_and_seat_counts_round_trip(tmp_path):
     config = MatchConfig(tuple(SeatConfig(f"P{i}") for i in range(8)), seed=19)
     path = tmp_path / "match.toml"
@@ -313,6 +339,7 @@ def test_preset_paths_settings_and_seat_counts_round_trip(tmp_path):
         'version = 1\n[[seats]]\nname = "Human"\nkind = "human"\n[[seats]]\nname = "Model"\nkind = "search"\ncheckpoint = "model.pth"\n[seats.search]\nfpu_reduction = 0.2\n'
     )
     loaded = load_preset(path)
+    assert loaded.seed is None
     assert loaded.seats[1].checkpoint == str(tmp_path / "model.pth")
     assert loaded.seats[1].search.fpu_reduction == 0.2
     assert not loaded.seats[1].search.uniform_group_priors
@@ -413,7 +440,7 @@ def test_model_seats_load_checkpoints_and_produce_distinct_diagnostics(
         SeatConfig("Policy", "policy", str(path)),
         SeatConfig("Search", "search", str(path), iterations=2),
     )
-    session = prepare_session(MatchConfig(seats))
+    session = prepare_session(MatchConfig(seats, seed=0))
     policy_decision = session.propose()
     assert np.count_nonzero(policy_decision.probabilities) == 1
     assert policy_decision.diagnostics[0].title.startswith("Model policy")

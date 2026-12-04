@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -59,7 +60,7 @@ class MatchConfig:
             SeatConfig("Random", "random"),
         )
     )
-    seed: int = 0
+    seed: int | None = None
 
     def __post_init__(self):
         if not 2 <= len(self.seats) <= 8:
@@ -68,7 +69,7 @@ class MatchConfig:
             seat.backend != "python" for seat in self.seats
         ):
             raise ValueError("Native search requires a two-player table")
-        if type(self.seed) is not int or self.seed < 0:
+        if self.seed is not None and (type(self.seed) is not int or self.seed < 0):
             raise ValueError("Seed must be a nonnegative integer")
 
 
@@ -90,7 +91,9 @@ def load_preset(path: Path) -> MatchConfig:
 
 def save_preset(config: MatchConfig, path: Path):
     """Write explicit settings; absolute paths survive moving the preset."""
-    lines = ["version = 1", f"seed = {config.seed}"]
+    lines = ["version = 1"]
+    if config.seed is not None:
+        lines.append(f"seed = {config.seed}")
     for seat in config.seats:
         values = asdict(seat)
         search = values.pop("search")
@@ -138,11 +141,12 @@ def _model_player(seat, contestant, rng, identity):
 
 def prepare_session(config: MatchConfig) -> GameSession:
     """Load each frozen contestant once; a seat owns its own search RNG."""
-    search = GameRandomStreams.from_seed(config.seed).search
-    seeds = search.integers(0, 2**32, size=len(config.seats))
+    game_seed = secrets.randbits(32) if config.seed is None else config.seed
+    search = GameRandomStreams.from_seed(game_seed).search
+    seat_seeds = search.integers(0, 2**32, size=len(config.seats))
     prepared = {}
     players, metadata = [], []
-    for seat, seed in zip(config.seats, seeds, strict=True):
+    for seat, seat_seed in zip(config.seats, seat_seeds, strict=True):
         identity = asdict(seat)
         if seat.kind == "human":
             player = None
@@ -173,7 +177,7 @@ def prepare_session(config: MatchConfig) -> GameSession:
             player = _model_player(
                 seat,
                 prepared[configuration],
-                np.random.default_rng(int(seed)),
+                np.random.default_rng(int(seat_seed)),
                 identity,
             )
             for key in ("checkpoint", "boundary_checkpoint"):
@@ -186,4 +190,4 @@ def prepare_session(config: MatchConfig) -> GameSession:
                     identity[key] = path
         players.append(player)
         metadata.append(identity)
-    return GameSession(players, seed=config.seed, metadata=metadata)
+    return GameSession(players, seed=game_seed, metadata=metadata)

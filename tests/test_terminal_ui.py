@@ -23,10 +23,12 @@ from skyjo.ui.table import TableScreen
 
 def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("secrets.randbits", lambda bits: 2718)
 
     async def scenario():
         app = SkyjoApp()
         async with app.run_test(size=(100, 40)) as pilot:
+            assert app.screen.query_one("#seed", Input).value == ""
             await pilot.press("enter")
             await pilot.pause()
             await app.workers.wait_for_complete()
@@ -35,6 +37,7 @@ def test_default_game_plays_against_bundled_cp13(tmp_path, monkeypatch):
             assert isinstance(table, TableScreen), table.query_one(
                 "#setup-status"
             ).renderable
+            assert table.saved.seed == 2718
             human, opponent = table.saved.players
             assert (human["kind"], opponent["kind"]) == ("human", "search")
             assert opponent["checkpoint_sha256"] == (
@@ -73,6 +76,8 @@ def test_setup_preserves_and_edits_strategy_configuration(tmp_path):
             app.push_screen(SetupScreen(config))
             await pilot.pause()
             assert app.screen.read() == config
+            app.screen.query_one("#seed", Input).value = "0"
+            assert app.screen.read().seed == 0
             app.screen.query_one("#seat-2 .gumbel_scale", Input).value = "0.5"
             app.screen.query_one("#seat-2 .dirichlet_alpha", Input).value = ""
             updated = app.screen.read().seats[1].search
@@ -87,7 +92,7 @@ def test_setup_preserves_and_edits_strategy_configuration(tmp_path):
 def test_setup_human_action_and_replay_navigation(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     preset_path = tmp_path / "random.toml"
-    save_preset(MatchConfig(), preset_path)
+    save_preset(MatchConfig(seed=0), preset_path)
 
     async def scenario():
         app = SkyjoApp(preset=preset_path)

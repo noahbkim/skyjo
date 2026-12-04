@@ -39,6 +39,7 @@ class TableScreen(Screen):
     def __init__(self, saved, *, session=None, mode="replay", output_path=None):
         super().__init__()
         self.saved = saved
+        self.sub_title = f"Seed {saved.seed}"
         self.session = session
         self.mode = mode
         self.cursor = 0

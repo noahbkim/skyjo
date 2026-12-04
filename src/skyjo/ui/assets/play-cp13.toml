@@ -1,6 +1,5 @@
 # Search settings from the CP13 full-game face-offs.
 version = 1
-seed = 0
 
 [[seats]]
 name = "You"

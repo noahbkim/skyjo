@@ -1,6 +1,7 @@
 # Launch with: uv run python -m skyjo.ui --preset configs/interactive.toml
 version = 1
-seed = 0
+# Uncomment to repeat a deal. By default each game draws a new seed.
+# seed = 0
 
 [[seats]]
 name = "You"

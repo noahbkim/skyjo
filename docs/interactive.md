@@ -192,7 +192,12 @@ Recordings are for inspection, not exact RNG continuation or game branching.
 
 ## Presets and execution
 
-Version-1 matchup TOML contains `seed` and 2–8 `[[seats]]` tables. Each seat uses
+Each **Play** or **Watch** starts with a fresh random seed when the setup seed
+field is blank. The table header and recording show the seed used. To repeat a
+deal, enter that number in setup. In a preset, omit `seed` for random games or
+set a nonnegative integer such as `seed = 0` for a fixed deal.
+
+Version-1 matchup TOML contains 2–8 `[[seats]]` tables. Each seat uses
 `name`, `kind` (`human`, `random`, `policy`, `search`), optional `checkpoint`,
 `iterations`, `temperature`, `boundary_checkpoint`, `backend`, and
 `[seats.search]` with the existing `SearchConfig` fields. The app resolves

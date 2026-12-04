@@ -21,7 +21,8 @@ and shows the reason. [Compiler requirements](native_backend/README.md)
 
 The AI plays as soon as it finishes thinking. Use **←** and **→** to review
 moves while the game continues, **L** to return to the live board, and
-**Space** to pause or resume. Change the seed on the setup screen for another deal.
+**Space** to pause or resume. Each new game gets a random seed. To repeat a
+deal, enter the seed from the table header on the setup screen.
 [Game rules](RULES.md) · [Controls and model results](docs/interactive.md)
 
 ## Train and test

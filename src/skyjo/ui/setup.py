@@ -177,7 +177,13 @@ class SetupScreen(Screen):
                     allow_blank=False,
                     id="seat-count",
                 )
-                yield Input(str(self.config.seed), type="integer", id="seed")
+                yield Input(
+                    "" if self.config.seed is None else str(self.config.seed),
+                    placeholder="Random each game",
+                    type="integer",
+                    valid_empty=True,
+                    id="seed",
+                )
             with VerticalScroll(id="seat-editors"):
                 for i in range(8):
                     seat = (
@@ -203,9 +209,10 @@ class SetupScreen(Screen):
 
     def read(self):
         count = self.query_one("#seat-count", Select).value
+        seed = self.query_one("#seed", Input).value.strip()
         return MatchConfig(
             tuple(editor.read() for editor in list(self.query(SeatEditor))[:count]),
-            int(self.query_one("#seed", Input).value),
+            int(seed) if seed else None,
         )
 
     def status(self, message):
