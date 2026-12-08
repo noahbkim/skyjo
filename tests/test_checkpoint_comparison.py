@@ -75,11 +75,14 @@ def test_balanced_seats_share_ties_and_restore_runtime_on_callback_failure(
         np.random.random()
         torch.rand(1)
         if len(played) <= 2:
-            return SimpleNamespace(final_scores=(100, 100), winners=(0, 1))
+            return SimpleNamespace(
+                final_scores=(100, 100), winners=(0, 1), rounds=[None]
+            )
         seat = players.index("variant")
         return SimpleNamespace(
             final_scores=(80, 100) if seat == 0 else (100, 80),
             winners=(seat,),
+            rounds=[None],
         )
 
     monkeypatch.setattr(evaluation.play, "play_game", play_game)
@@ -116,7 +119,7 @@ def test_recording_keeps_completed_game_when_interrupted(
         calls += 1
         if calls == 2:
             raise KeyboardInterrupt()
-        return SimpleNamespace(final_scores=(100, 100), winners=(0, 1))
+        return SimpleNamespace(final_scores=(100, 100), winners=(0, 1), rounds=[None])
 
     monkeypatch.setattr(evaluation.play, "play_game", play_game)
     contestant = ContestantConfig(checkpoint=str(model_checkpoint), iterations=1)
@@ -239,6 +242,10 @@ merge_symmetric_actions = false
     (run_path,) = (tmp_path / "runs").iterdir()
     report = json.loads((run_path / "comparison.json").read_text())
     assert report["games"] == serial["games"]
+    assert report["pairs"] == settings.seed_count
+    assert report["rounds"] == sum(
+        g["round_behavior"]["rounds"] for g in serial["games"]
+    )
     assert report["variant_win_fraction"] == serial["variant_win_fraction"]
     assert (
         report["control_minus_variant_margin"] == serial["control_minus_variant_margin"]

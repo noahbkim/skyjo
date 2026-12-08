@@ -3,6 +3,49 @@
 Use [example configurations](../configs/) and CLI `--help` for execution details.
 Keep new findings and JSON evidence beside the local run under `.runs/`.
 
+## Common experiment tasks
+
+Run these commands from the repository root with `uv run python`. Use the
+recorded artifacts as inputs when answering questions about an existing run.
+
+| Task | Command | What you get |
+| --- | --- | --- |
+| Find recently updated runs | `report_experiments.py status --limit 5` | Recorded state, stage, progress, and source file |
+| Check a particular experiment | `report_experiments.py status RUN_DIR --json` | A small JSON record for each selected run |
+| Review fitting and throughput | `report_training.py RUN_DIR` | Recent iterations from the training trajectory |
+| Summarize a saved matchup | `report_experiments.py match RUN_DIR/comparison.json` | Wins, ties, score margin, and a paired win-credit interval |
+| Play a new matchup | `run_checkpoint_comparison.py --control A.pth --variant B.pth` | Swapped-seat games and a comparison report |
+| Compare fits on fixed replay | `run_offline_comparison.py --dataset DATASET --config A.toml --config B.toml` | Game-disjoint validation metrics for each fit |
+
+`status` looks for receipts in the direct children of `.runs/` and orders them
+by file modification time. Pass a nested run directory or its status file
+directly for a particular stage. The state and timestamp describe what the
+writer last recorded. Use the source file for details.
+
+For a matchup saved in blocks, select one contestant pair and one search
+protocol. For example, one fit seed of the local CP13 study can be analyzed
+from the four completed files in its directory.
+
+```sh
+blocks=.runs/cp13-vs-full-aux-20261206/matches/s1
+uv run python report_experiments.py match "$blocks"/block-*.json --json
+```
+
+The report uses 10,000 bootstrap draws of whole seat-swapped deals for its
+95% intervals. Set `--seed` to reproduce a particular draw sequence. Ties earn
+half credit. A positive control-minus-variant score margin favors the variant.
+When round counts are available, the per-round estimate and each bootstrap draw
+divide total score difference by total rounds. Both commands read local files
+and write their result to stdout. Python callers can import
+`collect_status` from `skyjo.analytics.experiment_status` and `summarize_reports`
+from `skyjo.analytics.match_reports`.
+
+For a new experiment, put the changed settings in a local recipe, reuse the
+generation or comparison command, then pass its saved output to the reporting
+command. Keep the experiment question, selected input paths, and interpretation
+beside the run. When another run needs the same calculation, put it in an
+importable module and check it against a saved result from the first run.
+
 ## Shared and local configurations
 
 Commit portable recipes and controlled comparisons in `configs/`. Keep personal

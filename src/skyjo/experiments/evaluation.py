@@ -13,7 +13,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 import torch
 
-from skyjo.analytics.comparisons import paired_interval, summarize_match
+from skyjo.analytics.comparisons import summarize_match, summarize_paired_games
 from skyjo.engine import game as sj
 from skyjo.experiments import contestants, runs
 from skyjo.experiments.activity import faceoff_message
@@ -107,6 +107,7 @@ def _play_game(agents, job, *, first_round=False):
         "seed_index": index,
         "seats": list(seats),
         "cumulative_scores": list(scores),
+        "round_behavior": {"rounds": 1 if first_round else len(result.rounds)},
         **({"round_scores": list(scores)} if first_round else {}),
         "variant_win_credit": (1.0 / len(winners) if variant_seat in winners else 0.0),
         "control_minus_variant": scores[1 - variant_seat] - scores[variant_seat],
@@ -268,13 +269,7 @@ def launch_comparison(
         recorder.activity(f"{label} started | {2 * settings.seed_count} games")
         result = evaluate_checkpoints(settings, on_game=record_game)
         report = result.to_dict()
-        # evaluate_checkpoints returns both swapped seats together in seed order.
-        pairs = (
-            np.array([game["variant_win_credit"] for game in result.games])
-            .reshape(-1, 2)
-            .mean(axis=1)
-        )
-        report["win_credit_ci95"] = paired_interval(pairs, settings.seed)
+        report.update(summarize_paired_games(result.games, seed=settings.seed))
         path = recorder.path / "comparison.json"
         path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         recorder.register_artifact(
