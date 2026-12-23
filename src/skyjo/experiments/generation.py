@@ -130,6 +130,7 @@ def generate_iteration(
     games_per_task: int,
     first_game_index: int,
     worker_kwargs: dict,
+    worker: typing.Callable[..., list[GeneratedGame]] = play_games_locally,
     progress_interval_seconds: float = 0.0,
     activity: typing.Callable[[str], None] | None = None,
 ) -> list[GeneratedGame]:
@@ -142,7 +143,7 @@ def generate_iteration(
     )
     for size, offset in zip(sizes, starts, strict=True):
         pool.apply_async(
-            play_games_locally,
+            worker,
             kwds={
                 **worker_kwargs,
                 "number_of_games": size,

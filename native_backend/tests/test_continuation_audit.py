@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 import torch
 
-from native_backend.poc.continuation_audit import digest, verify_restore
+from native_backend.poc.continuation_audit import verify_restore
+from skyjo.experiments.runs import file_digest
 
 
 def test_restore_gate_checks_adam_rng_cursor_and_replay_not_only_weights(tmp_path):
@@ -14,7 +15,7 @@ def test_restore_gate_checks_adam_rng_cursor_and_replay_not_only_weights(tmp_pat
     child.mkdir()
     for folder in (original, child):
         np.save(folder / "positions.npy", np.array([2, 7, 4]))
-    expected = {"positions.npy": digest(original / "positions.npy")}
+    expected = {"positions.npy": file_digest(original / "positions.npy")}
     parent = {
         "model_state_dict": {"w": torch.tensor([1.0])},
         "progress": {"iteration": 15, "optimizer_steps": 387563},

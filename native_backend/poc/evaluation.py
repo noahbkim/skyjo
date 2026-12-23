@@ -10,10 +10,10 @@ import torch
 
 from skyjo.experiments import evaluation, faceoff_replay
 from skyjo.experiments.contestants import load_model
+from skyjo.experiments.runs import file_digest
 from skyjo.learning import checkpoint
 from skyjo.simulation.jobs import derive_game_seed
 
-from .continuation_audit import digest
 from .inference import Inference, InferenceBackend
 from .matches import play_jobs
 
@@ -121,7 +121,7 @@ def evaluate_checkpoints(
     identities = {
         name: {
             "path": str(Path(config.checkpoint).resolve()),
-            "sha256": digest(config.checkpoint),
+            "sha256": file_digest(Path(config.checkpoint)),
         }
         for name, config in (
             ("control", settings.control),
@@ -133,7 +133,7 @@ def evaluate_checkpoints(
         override = getattr(settings, role).boundary_checkpoint
         if override is not None:
             path = Path(override).resolve()
-            boundary_identities[role] = {"path": str(path), "sha256": digest(path)}
+            boundary_identities[role] = {"path": str(path), "sha256": file_digest(path)}
         elif "boundary_value" in checkpoint.decode_checkpoint(board["path"]):
             boundary_identities[role] = {**board, "source": "bundled"}
         else:
@@ -185,7 +185,7 @@ def evaluate_checkpoints(
                 for completed in pool.map(worker, tasks):
                     collect(completed)
         for info in (*identities.values(), *boundary_identities.values()):
-            if info is not None and digest(info["path"]) != info["sha256"]:
+            if info is not None and file_digest(Path(info["path"])) != info["sha256"]:
                 raise RuntimeError("Evaluation checkpoint changed")
         snapshot = (
             faceoff_replay.finalize(capture_dir) if capture_dir is not None else None

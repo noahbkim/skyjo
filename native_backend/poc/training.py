@@ -2,13 +2,11 @@
 
 import logging
 import time
-from contextlib import contextmanager
-from functools import partial
 
 from skyjo.experiments.contestants import ContestantConfig, model_from_weights
 
 from .generation import generate
-from .inference import Inference, InferenceBackend
+from .inference import Inference
 
 
 def play_games_locally(
@@ -72,23 +70,3 @@ def play_games_locally(
         timings["native_seconds"],
     )
     return generated
-
-
-@contextmanager
-def native_actors(inference_backend="native"):
-    """Select native game workers for a single training run.
-
-    The pool pickles a top-level worker plus an explicit backend argument;
-    spawned processes never depend on inheriting a parent's patched globals.
-    """
-    from skyjo.experiments import generation
-
-    backend = InferenceBackend(inference_backend).value
-    original = generation.play_games_locally
-    generation.play_games_locally = partial(
-        play_games_locally, inference_backend=backend
-    )
-    try:
-        yield
-    finally:
-        generation.play_games_locally = original

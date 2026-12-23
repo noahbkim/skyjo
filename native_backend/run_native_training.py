@@ -1,6 +1,7 @@
 """Continue a recorded Python training run with audited native actors."""
 
 import logging
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
@@ -28,11 +29,11 @@ def launch(
     """
     from native_backend.poc.backend import native
     from native_backend.poc.continuation_audit import (
+        audited_replay_saver,
         prepare_receipt,
-        restore_gate,
         write,
     )
-    from native_backend.poc.training import native_actors
+    from native_backend.poc.training import play_games_locally
     from skyjo.experiments import selfplay_training
 
     if prepare_only:
@@ -50,13 +51,14 @@ def launch(
         },
     )
     repository = Path(selfplay_training.__file__).resolve().parents[3]
-    with (
-        native_actors(backend),
-        restore_gate(config, audit_dir, inference_backend=backend),
-    ):
-        result = selfplay_training.launch(
-            config, runs_dir, repository=repository, activity_path=activity_log
-        )
+    result = selfplay_training.launch(
+        config,
+        runs_dir,
+        repository=repository,
+        activity_path=activity_log,
+        worker=partial(play_games_locally, inference_backend=backend),
+        save_replay=audited_replay_saver(config, audit_dir, inference_backend=backend),
+    )
     print(f"Completed training: {result.path}", flush=True)
     return result
 

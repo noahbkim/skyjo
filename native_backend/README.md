@@ -40,10 +40,10 @@ For a continuation, run `uv run python native_backend/run_native_training.py
 hashes, then repeat the command without `--prepare-only` to train.
 
 The C++ code in `poc/native/` implements two-player sampled-chance PUCT.
-`poc/training.py` connects native actors to the Python learner. Use
-`native_actors("torch")` for PyTorch inference or `native_actors("native")`
-for the C++ evaluator on supported models. Replay targets and fitting use
-the same Python code as the default trainer.
+The native trainer passes its worker and replay checks directly to the Python
+training loop. Use `--inference-backend torch` for PyTorch inference or
+`--inference-backend native` for the C++ evaluator on supported models.
+Both use the same replay targets and fitting code as the default trainer.
 
 `poc/reference_contract.json` pins the Python modules mirrored in C++. When
 their behavior changes, update the native implementation and differential
