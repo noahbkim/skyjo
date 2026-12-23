@@ -42,6 +42,7 @@ opening flips, score sensitivity, and which drawn cards a model keeps.
 
 ## Repository map
 
+- [Hosted game for friends](web/README.md) covers the browser table, CP13 opponent, standings, backups, and deployment.
 - `src/skyjo/engine/` owns rules and legal moves. `search/` chooses actions and
   `simulation/` plays complete games. [Search strategies](docs/search-strategies.md)
 - `src/skyjo/learning/` builds targets, stores replay and fits models.

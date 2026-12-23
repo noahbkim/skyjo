@@ -1,0 +1,19 @@
+[Unit]
+Description=Skyjo friend table
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/skyjo/release.env
+ExecStart=/usr/bin/podman run --rm --stop-signal=SIGINT --replace --name skyjo-web --pull=never --network=host --read-only --tmpfs=/tmp:rw,nosuid,nodev,size=16m --cap-drop=all --security-opt=no-new-privileges --pids-limit=80 --memory=256m --memory-swap=256m --user=14567:14567 --env-file=/etc/skyjo/service.env -v /var/lib/skyjo:/data:rw ${SKYJO_IMAGE}
+ExecStop=/usr/bin/podman stop --time 10 skyjo-web
+Restart=always
+RestartSec=4
+TimeoutStartSec=60
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
