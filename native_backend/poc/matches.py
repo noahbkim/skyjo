@@ -2,21 +2,20 @@
 
 import numpy as np
 
+from skyjo.analytics.comparisons import game_outcome
 from skyjo.analytics.game_stats import analyze_round
 from skyjo.engine import game as sj
 from skyjo.experiments import faceoff_replay
 from skyjo.simulation import play
 from skyjo.simulation.decisions import PlayerDecision
-from skyjo.simulation.jobs import GameRandomStreams
+from skyjo.simulation.jobs import GameRandomStreams, game_id, record_order
 
 from .search import action_policy, make_batch
 from .state import pack
 
 
 def record_game(result, job):
-    index, seed, seats = job
-    variant = seats.index("variant")
-    scores, winners = result.final_scores, result.winners
+    _, _, seats = job
     counts = {
         "rounds": len(result.rounds),
         "no_progress_rounds": 0,
@@ -36,12 +35,7 @@ def record_game(result, job):
         for seat, name in enumerate(seats):
             counts["doubled_rounds"][name] += int(fixed[seat])
     return {
-        "seed": seed,
-        "seed_index": index,
-        "seats": list(seats),
-        "cumulative_scores": list(scores),
-        "variant_win_credit": 1.0 / len(winners) if variant in winners else 0.0,
-        "control_minus_variant": scores[1 - variant] - scores[variant],
+        **game_outcome(job, result.final_scores),
         "round_behavior": counts,
         "decisions": decisions,
     }
@@ -137,12 +131,11 @@ def play_jobs(
                     records.append(record_game(end.value, job))
                     if capture_dir is not None:
                         index, seed, seats = job
-                        game_id = 2 * index + seats.index("control")
-                        captured.append((game_id, seed, seats, end.value))
+                        captured.append((game_id(index, seats), seed, seats, end.value))
                     fill(slot)
     finally:
         for game, *_ in active.values():
             game.close()
     if captured:
         faceoff_replay.write_games(capture_dir, captured)
-    return sorted(records, key=lambda r: (r["seed_index"], r["seats"][0] != "control"))
+    return sorted(records, key=record_order)

@@ -120,6 +120,12 @@ def test_balanced_seats_share_ties_and_restore_runtime_on_callback_failure(
     result = evaluation.evaluate_checkpoints(settings, on_game=streamed.append)
     report = result.to_dict()
     assert streamed == list(result.games)
+    assert [game["seed"] for game in result.games] == [
+        2659909649,
+        2659909649,
+        3565822068,
+        3565822068,
+    ]
     assert [game["seats"] for game in result.games] == [
         ["control", "variant"],
         ["variant", "control"],

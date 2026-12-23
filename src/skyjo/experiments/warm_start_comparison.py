@@ -15,7 +15,7 @@ from skyjo.experiments.activity import append_activity, faceoff_message
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.learning.checkpoint import decode_checkpoint
 from skyjo.search.configuration import SearchConfig
-from skyjo.simulation.jobs import derive_game_seed
+from skyjo.simulation.jobs import paired_jobs, record_order
 
 logger = logging.getLogger(__name__)
 
@@ -164,24 +164,16 @@ def _verify_historical_origin(anchor, payload, start):
 
 def _pair_credits(games: list[dict], seed_count: int, seed: int) -> np.ndarray:
     """Align every match on the same verified seed indices for paired contrasts."""
-    scores = []
-    ordered = sorted(games, key=lambda game: game["seed_index"])
-    if len(ordered) != 2 * seed_count:
+    expected = paired_jobs(seed, seed_count)
+    if len(games) != len(expected):
         raise ValueError("Incomplete paired match")
-    for index, (first, second) in enumerate(
-        zip(ordered[::2], ordered[1::2], strict=True)
-    ):
-        if (
-            first["seed_index"] != index
-            or second["seed_index"] != index
-            or first["seed"] != second["seed"]
-            or first["seed"] != derive_game_seed(seed, index, 0x4556414C)
-            or {tuple(first["seats"]), tuple(second["seats"])}
-            != {("control", "variant"), ("variant", "control")}
-        ):
+    ordered = sorted(games, key=record_order)
+    for game, job in zip(ordered, expected, strict=True):
+        if (game["seed_index"], game["seed"], tuple(game["seats"])) != job:
             raise ValueError("Expected both seats for every evaluation seed")
-        scores.append((first["variant_win_credit"] + second["variant_win_credit"]) / 2)
-    return np.array(scores)
+    return (
+        np.array([g["variant_win_credit"] for g in ordered]).reshape(-1, 2).mean(axis=1)
+    )
 
 
 def _trajectory(

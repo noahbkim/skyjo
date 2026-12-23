@@ -12,7 +12,7 @@ from skyjo.experiments import evaluation, faceoff_replay
 from skyjo.experiments.contestants import load_model
 from skyjo.experiments.runs import file_digest
 from skyjo.learning import checkpoint
-from skyjo.simulation.jobs import derive_game_seed
+from skyjo.simulation.jobs import paired_jobs, record_order
 
 from .inference import Inference, InferenceBackend
 from .matches import play_jobs
@@ -118,26 +118,12 @@ def evaluate_checkpoints(
         )
     if any(c.mode != "search" for c in configs):
         raise ValueError("Native comparison requires standard search contestants")
-    identities = {
-        name: {
-            "path": str(Path(config.checkpoint).resolve()),
-            "sha256": file_digest(Path(config.checkpoint)),
-        }
-        for name, config in (
-            ("control", settings.control),
-            ("variant", settings.variant),
-        )
-    }
-    boundary_identities = {}
+    identities, boundary_identities = evaluation.checkpoint_identities(settings)
     for role, board in identities.items():
-        override = getattr(settings, role).boundary_checkpoint
-        if override is not None:
-            path = Path(override).resolve()
-            boundary_identities[role] = {"path": str(path), "sha256": file_digest(path)}
-        elif "boundary_value" in checkpoint.decode_checkpoint(board["path"]):
+        if boundary_identities[
+            role
+        ] is None and "boundary_value" in checkpoint.decode_checkpoint(board["path"]):
             boundary_identities[role] = {**board, "source": "bundled"}
-        else:
-            boundary_identities[role] = None
     if capture_dir is not None:
         capture_dir = Path(capture_dir).resolve()
         evaluation.initialize_capture(
@@ -147,11 +133,7 @@ def evaluate_checkpoints(
             boundary_identities,
             backend=f"native-search/{inference_backend}-inference",
         )
-    jobs = [
-        (index, derive_game_seed(settings.seed, index, 0x4556414C), seats)
-        for index in range(settings.seed_count)
-        for seats in (("control", "variant"), ("variant", "control"))
-    ]
+    jobs = paired_jobs(settings.seed, settings.seed_count)
     tasks = [jobs[i : i + 16] for i in range(0, len(jobs), 16)]
     effective_workers = min(settings.workers, len(tasks))
     started = time.perf_counter()
@@ -190,7 +172,7 @@ def evaluate_checkpoints(
         snapshot = (
             faceoff_replay.finalize(capture_dir) if capture_dir is not None else None
         )
-        records.sort(key=lambda r: (r["seed_index"], r["seats"][0] != "control"))
+        records.sort(key=record_order)
         return NativeMatchResult(
             settings,
             identities,

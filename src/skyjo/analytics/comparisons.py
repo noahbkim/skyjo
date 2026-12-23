@@ -4,7 +4,28 @@ from collections.abc import Iterable
 
 import numpy as np
 
+from skyjo.simulation.jobs import SEAT_ORDERS, GameJob
+
 _BOOTSTRAP_DRAWS = 10_000
+
+
+def _score(seats, scores) -> tuple[int, float]:
+    margin = scores[seats.index("control")] - scores[seats.index("variant")]
+    return margin, 1.0 if margin > 0 else 0.5 if margin == 0 else 0.0
+
+
+def game_outcome(job: GameJob, scores) -> dict:
+    """Score a two-player comparison in variant perspective. Lower is better."""
+    index, seed, seats = job
+    margin, credit = _score(seats, scores)
+    return {
+        "seed": seed,
+        "seed_index": index,
+        "seats": list(seats),
+        "cumulative_scores": list(scores),
+        "variant_win_credit": credit,
+        "control_minus_variant": margin,
+    }
 
 
 def summarize_match(games):
@@ -173,10 +194,7 @@ def summarize_paired_games(games: Iterable[dict], *, seed: int = 0) -> dict:
         seats = game.get("seats")
         if type(deal) is not int or deal < 0:
             raise ValueError(f"Invalid deal seed {deal!r}")
-        if not isinstance(seats, (list, tuple)) or tuple(seats) not in (
-            ("control", "variant"),
-            ("variant", "control"),
-        ):
+        if not isinstance(seats, (list, tuple)) or tuple(seats) not in SEAT_ORDERS:
             raise ValueError(f"Invalid seats for deal {deal}")
         pair = games_by_deal.setdefault(deal, {})
         if seats[0] in pair:
@@ -185,8 +203,7 @@ def summarize_paired_games(games: Iterable[dict], *, seed: int = 0) -> dict:
         scores = game.get("cumulative_scores")
         if not _score_pair(scores):
             raise ValueError(f"Invalid cumulative scores for deal {deal}")
-        margin = scores[seats.index("control")] - scores[seats.index("variant")]
-        credit = 1.0 if margin > 0 else 0.5 if margin == 0 else 0.0
+        margin, credit = _score(seats, scores)
         if (
             game.get("control_minus_variant") != margin
             or game.get("variant_win_credit") != credit

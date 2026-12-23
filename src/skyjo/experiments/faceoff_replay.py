@@ -9,9 +9,9 @@ from pathlib import Path
 from skyjo.engine import game as sj
 from skyjo.experiments import selfplay_bank as bank
 from skyjo.learning import batches, objectives
-from skyjo.simulation.jobs import GeneratedGame
+from skyjo.simulation.jobs import SEAT_ORDERS, GeneratedGame
 
-ROLES = ("control", "variant")
+ROLES = SEAT_ORDERS[0]
 AUXILIARIES = {"round_raw_score": 1.0, "round_doubled": 0.1}
 TARGETS = {"mode": "observed", "samples": 32}
 
@@ -59,9 +59,7 @@ def write_games(directory, games):
         raise ValueError("Game range outside the registered face-off")
     generated = []
     for expected, (ordinal, seed, seats, result) in enumerate(games, start):
-        if ordinal != expected or tuple(seats) != (
-            ROLES if ordinal % 2 == 0 else ROLES[::-1]
-        ):
+        if ordinal != expected or tuple(seats) != SEAT_ORDERS[ordinal % 2]:
             raise ValueError("Game IDs or seat roles differ from the face-off schedule")
         if not result.rounds or not sj.get_game_over(
             result.rounds[-1].history[-1].state
@@ -170,7 +168,7 @@ def game_provenance(snapshot, game_id: int) -> dict:
         "target_seed": manifest["target_seeds"][i],
         "positions": manifest["lengths"][i],
         "matchup_id": config["matchup_id"],
-        "seats": list(ROLES if game_id % 2 == 0 else ROLES[::-1]),
+        "seats": list(SEAT_ORDERS[game_id % 2]),
         "checkpoints": config["checkpoints"],
         "settings": config["settings"],
     }
