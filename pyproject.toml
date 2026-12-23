@@ -25,6 +25,8 @@ namespaces = false
 [tool.setuptools.package-data]
 "skyjo.ui" = ["*.tcss", "assets/*.toml", "assets/*.pth"]
 "native_backend.poc" = ["native.cpp", "native/*.hpp", "reference_contract.json"]
+"skyjo.analytics" = ["behavior_data/*.json"]
+"skyjo.experiments" = ["holdouts.json"]
 
 [tool.pytest.ini_options]
 # Native extension tests run separately after compilation.

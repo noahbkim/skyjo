@@ -13,6 +13,43 @@ from pathlib import Path
 import numpy as np
 
 
+def settled_boundary_rows(cumulative, ending) -> np.ndarray:
+    """One [score0, score1, next physical starter, eventual seat-0 credit] per continuation."""
+    scores = np.asarray(cumulative)
+    starters = np.asarray(ending)
+    if (
+        scores.ndim != 2
+        or scores.shape[1] != 2
+        or not len(scores)
+        or starters.shape != (len(scores),)
+        or not np.issubdtype(scores.dtype, np.integer)
+        or not np.issubdtype(starters.dtype, np.integer)
+        or not np.isin(starters, (0, 1)).all()
+    ):
+        raise ValueError(
+            "Expected integer fixed-seat scores and a physical starter for every round"
+        )
+    if np.any(scores[:-1] >= 100) or max(scores[-1]) < 100:
+        raise ValueError(
+            "Boundary labels require a full game with exactly one final settlement"
+        )
+    s0, s1 = scores[-1]
+    credit = 1.0 if s0 < s1 else 0.5 if s0 == s1 else 0.0
+    rows = np.empty((len(scores) - 1, 4), dtype=np.float32)
+    rows[:, :2] = scores[:-1]
+    rows[:, 2] = starters[:-1]
+    rows[:, 3] = credit
+    return rows
+
+
+def game_boundary_rows(result) -> np.ndarray:
+    """Only the fixed-seat round settlements and the final outcome enter these examples."""
+    return settled_boundary_rows(
+        [r.cumulative_scores for r in result.rounds],
+        [r.ending_player for r in result.rounds],
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class BoundaryDataset:
     scores: np.ndarray
