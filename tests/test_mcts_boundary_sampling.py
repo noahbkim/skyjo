@@ -46,7 +46,12 @@ def hidden_boundary_state(completed):
 
 
 @pytest.mark.parametrize("iterations", [1, 2, 4])
-def test_boundary_pooled_estimate_refreshes_ancestor_mixture(monkeypatch, iterations):
+@pytest.mark.parametrize(
+    "per_visit", [False, True], ids=["larger-first-batch", "ten-every-visit"]
+)
+def test_boundary_pooled_estimate_refreshes_ancestor_mixture(
+    monkeypatch, iterations, per_visit
+):
     first = completed_round(
         ((-2, 0, 1), (0, 1, 2), (1, 2, 3)), (10, 20, 30), ending_player=2
     )
@@ -55,13 +60,16 @@ def test_boundary_pooled_estimate_refreshes_ancestor_mixture(monkeypatch, iterat
     )
     state = hidden_boundary_state(first)
     applications, evaluated = [], []
+    first_batch = 10 if per_visit else 2
 
     def sample(unchanged, action, *, rng):
         assert unchanged is state
         applications.append(action)
-        return first if len(applications) <= 2 else second
+        return first if len(applications) <= first_batch else second
 
     class Boundary:
+        fixed_settlement_value = True
+
         def evaluate(self, states, rng):
             evaluated.append(states)
             return np.array(
@@ -71,15 +79,22 @@ def test_boundary_pooled_estimate_refreshes_ancestor_mixture(monkeypatch, iterat
 
     monkeypatch.setattr(sj, "apply_action", sample)
     evaluator, boundary = RootOnlyEvaluator(sj.MASK_REPLACE), Boundary()
-    config = mcts.SearchConfig(boundary_samples=2, fpu_reduction=1)
+    config = mcts.SearchConfig(
+        boundary_samples=1 if per_visit else 2,
+        settlement_samples_per_visit=10 if per_visit else 1,
+        fpu_reduction=1,
+    )
     root = mcts.run_mcts(
         state, evaluator, iterations, config=config, boundary_evaluator=boundary
     )
     child = root.children[sj.MASK_REPLACE]
-    assert [len(batch) for batch in evaluated] == [2] + [1] * (iterations - 1)
-    assert applications == [sj.MASK_REPLACE] * (iterations + 1)
+    expected_batches = [10] * iterations if per_visit else [2] + [1] * (iterations - 1)
+    assert [len(batch) for batch in evaluated] == expected_batches
+    assert applications == [sj.MASK_REPLACE] * sum(expected_batches)
     assert len(evaluator.states) == 1
-    boundary_value = {1: 0, 2: 1 / 3, 4: 0.6}[iterations]
+    boundary_value = (
+        {1: 0, 2: 0.5, 4: 0.75} if per_visit else {1: 0, 2: 1 / 3, 4: 0.6}
+    )[iterations]
     np.testing.assert_allclose(
         child.state_value, [boundary_value, 1 - boundary_value, 0]
     )
@@ -92,7 +107,19 @@ def test_boundary_pooled_estimate_refreshes_ancestor_mixture(monkeypatch, iterat
         / (1 + iterations),
     )
     assert root.visit_count == child.visit_count == iterations
-    assert child.sample_count == iterations + 1
+    assert child.sample_count == sum(expected_batches)
+
+
+def test_per_visit_settlements_require_a_predeal_evaluator():
+    state = completed_round(((0, 1, 2), (1, 2, 3)), (10, 20))
+    before = hidden_boundary_state(state)
+    with pytest.raises(ValueError, match="pre-deal value"):
+        mcts.run_mcts(
+            before,
+            RootOnlyEvaluator(),
+            1,
+            config=mcts.SearchConfig(settlement_samples_per_visit=10),
+        )
 
 
 def test_terminal_boundaries_use_exact_ties_without_a_model():

@@ -13,7 +13,6 @@ from skyjo.engine import game as sj
 from skyjo.experiments import contestants, experiment_training
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.experiments.playout_budget import BUDGET_SEED_STREAM, RandomizedBudgetPlayer
-from skyjo.learning import models
 from skyjo.search.batching import evaluate_concurrently
 from skyjo.simulation import play
 from skyjo.simulation.jobs import GameRandomStreams, GeneratedGame, derive_game_seed
@@ -41,16 +40,18 @@ def play_games_locally(
     fast_search_iterations: int = 0,
     full_search_probability: float = 1.0,
     concurrent_games: int = 1,
+    *,
+    boundary_payload=None,
 ) -> list[GeneratedGame]:
     if type(concurrent_games) is not int or concurrent_games < 1:
         raise ValueError("concurrent_games must be a positive integer")
-    model = models.build(
+    model = contestants.model_from_weights(
         model_settings,
+        model_state_dict,
         players=players,
-        device="cpu",
         auxiliary_objectives=auxiliary_objectives,
+        boundary_payload=boundary_payload,
     )
-    model.load_state_dict(model_state_dict)
     prepared = contestants.prepare(
         model_player_config, model=model, fixed_eval_mode=True
     )

@@ -15,9 +15,13 @@ from .state import pack
 
 
 class NativeSearchPlayer:
-    def __init__(self, model, iterations, *, config, temperature, rng):
+    def __init__(
+        self, model, iterations, *, config, temperature, rng, boundary_checkpoint=None
+    ):
         native_options(config)
-        self.inference = Inference(model, backend="native")
+        self.inference = Inference(
+            model, backend="native", boundary_checkpoint=boundary_checkpoint
+        )
         self.iterations = iterations
         self.config = config
         self.temperature = temperature
@@ -28,7 +32,7 @@ class NativeSearchPlayer:
 
     def get_decision(self, state, *, diagnostics=True):
         batch = make_batch(1, self.config, self.iterations)
-        batch.set(0, pack(state), self.rng)
+        batch.set(0, pack(state), self.rng, self.inference.boundary)
         # The first leaf is the root. Keep its original prediction before search
         # mixes in noise or replaces the priors with a uniform distribution.
         root_values, root_policies, auxiliaries = self.inference.evaluate(

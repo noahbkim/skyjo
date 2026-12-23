@@ -8,14 +8,19 @@ using namespace skyjo_native;
 PYBIND11_MODULE(_native, m) {
     m.attr("source_digest") = SKYJO_SOURCE_DIGEST;
     // A process can use both the checkout-local experiment build and the cached UI build.
+    py::class_<SmoothScoreSurface>(m, "SmoothScoreSurface", py::module_local())
+        .def(py::init<std::array<double, 5>>())
+        .def("__call__", &SmoothScoreSurface::operator());
     py::class_<Model>(m, "Model", py::module_local())
         .def(py::init<py::dict, int, int, int, bool, bool, bool>())
         .def("evaluate", &Model::evaluate, py::arg("spatial").noconvert(),
-             py::arg("nonspatial").noconvert(), py::arg("mask").noconvert());
+             py::arg("nonspatial").noconvert(), py::arg("mask").noconvert(),
+             py::arg("legal_outputs_only") = false);
     py::class_<Batch>(m, "Batch", py::module_local())
         .def(py::init<int, py::dict, int>())
         .def("set", &Batch::set, py::arg("slot"), py::arg("state").noconvert(),
-             py::arg("rng"))
+             py::arg("rng"), py::arg("boundary") = py::none(),
+             py::arg("settlement_samples_per_visit") = py::none())
         .def("remove", &Batch::remove)
         .def("advance", &Batch::advance)
         .def("submit", &Batch::submit, py::arg("values").noconvert(),

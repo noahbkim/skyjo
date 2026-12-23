@@ -38,6 +38,7 @@ class ContestantConfig:
         if self.mode == "policy" and (
             self.boundary_checkpoint is not None
             or self.search.boundary_samples != 1
+            or self.search.settlement_samples_per_visit != 1
             or self.search.after_state_evaluate_all_children
         ):
             raise ValueError(
@@ -55,9 +56,8 @@ class ContestantConfig:
         )
 
 
-def load_model(path: Path, *, device="cpu"):
-    payload = checkpoint.decode_checkpoint(path, map_location=device)
-    config = payload["configuration"]
+def checkpoint_model_settings(config: dict) -> tuple[dict, dict]:
+    """Read architecture and head metadata recorded by current and historical actors."""
     settings = dict(config["model"])
     # Missing metadata identifies the historical per-action normalization.
     settings.setdefault("policy_normalization", "actions")
@@ -71,14 +71,56 @@ def load_model(path: Path, *, device="cpu"):
     auxiliary_objectives = config.get("auxiliary_objectives", legacy_objectives)
     if legacy_objectives and auxiliary_objectives != legacy_objectives:
         raise ValueError("Checkpoint contains conflicting auxiliary objectives")
-    model = models.build(
+    return settings, auxiliary_objectives
+
+
+def load_model(path: Path, *, device="cpu"):
+    payload = checkpoint.decode_checkpoint(path, map_location=device)
+    config = payload["configuration"]
+    settings, auxiliary_objectives = checkpoint_model_settings(config)
+    return model_from_weights(
         settings,
+        payload["model_state_dict"],
         players=config["players"],
         device=device,
         auxiliary_objectives=auxiliary_objectives,
+        boundary_payload=payload.get("boundary_value"),
     )
-    model.load_state_dict(payload["model_state_dict"])
+
+
+def model_from_weights(
+    settings,
+    state_dict,
+    *,
+    players,
+    auxiliary_objectives,
+    boundary_payload=None,
+    device="cpu",
+):
+    """Rebuild a frozen actor, including the head stored beside its board weights."""
+    model = models.build(
+        settings,
+        players=players,
+        device=device,
+        auxiliary_objectives=auxiliary_objectives,
+    )
+    model.load_state_dict(state_dict)
+    if boundary_payload is not None:
+        # The score-only CPU evaluator has its own checkpoint entry. Keep it
+        # outside the board network's parameters, state_dict and device moves.
+        object.__setattr__(
+            model,
+            "boundary_value_model",
+            boundary_inference.model_from_payload(boundary_payload, players),
+        )
     return model.eval()
+
+
+def boundary_for_model(model, override):
+    """An explicit head overrides the one bundled with the board checkpoint."""
+    if override is not None:
+        return boundary_inference.load_boundary_model(override, model.players)
+    return getattr(model, "boundary_value_model", None)
 
 
 @dataclass
@@ -109,12 +151,10 @@ def prepare(
         if config.checkpoint is None:
             raise ValueError("A contestant requires a model or checkpoint")
         model = load_model(Path(config.checkpoint))
-    boundary = None
-    if config.boundary_checkpoint is not None:
-        boundary_model = boundary_inference.load_boundary_model(
-            config.boundary_checkpoint, model.players
-        )
-        boundary = boundary_inference.ScoreBoundaryEvaluator(boundary_model)
+    head = boundary_for_model(model, config.boundary_checkpoint)
+    boundary = (
+        boundary_inference.ScoreBoundaryEvaluator(head) if head is not None else None
+    )
     return PreparedContestant(
         config,
         predictor.LocalPredictor(

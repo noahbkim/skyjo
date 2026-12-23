@@ -35,6 +35,9 @@ class CountingEvaluator:
 class CountingBoundary:
     def __init__(self, evaluator):
         self.evaluator = evaluator
+        self.fixed_settlement_value = getattr(
+            evaluator, "fixed_settlement_value", False
+        )
         self.calls = self.states = 0
 
     def evaluate(self, states, rng):

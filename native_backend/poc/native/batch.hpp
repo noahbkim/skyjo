@@ -42,14 +42,26 @@ class Batch {
   public:
     Batch(int slots, py::dict c, int iterations)
         : config(c), budget(iterations), trees(checked_slots(slots, iterations)) {}
-    void set(int slot, py::array_t<int16_t, py::array::c_style> state, py::object rng) {
+    void set(int slot, py::array_t<int16_t, py::array::c_style> state, py::object rng,
+             py::object boundary, py::object settlement_samples_per_visit) {
         require_idle();
         auto &tree = trees.at(slot);
         auto root = checked_state(state);
         if (root.countdown == 0) {
             throw std::invalid_argument("search root must be a live decision state");
         }
-        tree = std::make_unique<Tree>(root, rng, config, budget);
+        if (!boundary.is_none() && !PyCallable_Check(boundary.ptr())) {
+            throw std::invalid_argument("boundary evaluator must be callable");
+        }
+        Config root_config = config;
+        if (!settlement_samples_per_visit.is_none()) {
+            root_config.settlement_samples_per_visit =
+                Config::settlement_count(settlement_samples_per_visit);
+        }
+        if (root_config.settlement_samples_per_visit > 1 && boundary.is_none()) {
+            throw std::invalid_argument("settlement_samples_per_visit > 1 requires a score boundary evaluator");
+        }
+        tree = std::make_unique<Tree>(root, rng, root_config, budget, std::move(boundary));
     }
     void remove(int slot) {
         require_idle();

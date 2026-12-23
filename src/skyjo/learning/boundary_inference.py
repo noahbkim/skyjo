@@ -10,9 +10,13 @@ import torch
 from skyjo.engine import game as sj
 from skyjo.engine import values as outcome_values
 from skyjo.learning.boundary_value import BoundaryValueModel
+from skyjo.learning.checkpoint import CHECKPOINT_FORMAT
+from skyjo.learning.score_surface import SmoothScoreSurface, StarterScoreSurface
+
+BoundaryModel = BoundaryValueModel | SmoothScoreSurface | StarterScoreSurface
 
 
-def load_boundary_model(checkpoint: str | Path, players: int) -> BoundaryValueModel:
+def load_boundary_model(checkpoint: str | Path, players: int) -> BoundaryModel:
     """Load a CPU evaluator once per process and file version."""
     path = Path(checkpoint).resolve()
     stat = path.stat()
@@ -20,10 +24,15 @@ def load_boundary_model(checkpoint: str | Path, players: int) -> BoundaryValueMo
 
 
 @lru_cache(maxsize=8)
-def _load_model(
-    path: str, players: int, modified: int, size: int
-) -> BoundaryValueModel:
+def _load_model(path: str, players: int, modified: int, size: int) -> BoundaryModel:
     payload = torch.load(path, map_location="cpu", weights_only=True)
+    return model_from_payload(payload, players)
+
+
+def model_from_payload(payload: dict, players: int) -> BoundaryModel:
+    """Recover a frozen CPU head from a decoded board checkpoint or standalone head."""
+    if isinstance(payload, dict) and payload.get("format") == CHECKPOINT_FORMAT:
+        payload = payload.get("boundary_value")
     if not isinstance(payload, dict) or (
         payload.get("format"),
         payload.get("version"),
@@ -31,9 +40,13 @@ def _load_model(
         raise ValueError("Expected a version 1 score boundary checkpoint")
     if payload.get("players") != players:
         raise ValueError("Boundary checkpoint player count does not match")
-    if payload.get("score_scale") != 100.0 or payload.get("input_order") != (
-        "next starter first, then cyclic seat order"
-    ):
+    if payload.get("input_order") != ("next starter first, then cyclic seat order"):
+        raise ValueError("Unsupported boundary checkpoint score encoding")
+    if payload.get("kind") == SmoothScoreSurface.kind:
+        return SmoothScoreSurface.from_payload(payload)
+    if payload.get("kind") == StarterScoreSurface.kind:
+        return StarterScoreSurface.from_payload(payload)
+    if payload.get("score_scale") != 100.0:
         raise ValueError("Unsupported boundary checkpoint score encoding")
     # Construction must not perturb the gameplay/training random stream.
     with torch.random.fork_rng(devices=[]):
@@ -46,8 +59,33 @@ def _load_model(
 
 
 @torch.inference_mode()
+def fixed_seat_values(model: BoundaryModel, scores, starters) -> np.ndarray:
+    """Map fixed-seat totals and next physical starters to fixed-seat win credits."""
+    scores, starters = np.asarray(scores), np.asarray(starters)
+    if (
+        scores.ndim != 2
+        or scores.shape[1] != model.players
+        or starters.shape != (len(scores),)
+        or not np.issubdtype(starters.dtype, np.integer)
+        or np.any((starters < 0) | (starters >= model.players))
+    ):
+        raise ValueError(
+            "Expected fixed-seat score rows with one physical starter each"
+        )
+    if isinstance(model, (SmoothScoreSurface, StarterScoreSurface)):
+        return model.fixed_seat_values(scores, starters)
+    seats = np.arange(model.players)
+    relative = (seats + starters[:, None]) % model.players
+    ordered = np.take_along_axis(scores, relative, axis=1)
+    credits = model(torch.as_tensor(ordered, dtype=torch.float32)).numpy()
+    return np.take_along_axis(
+        credits, (seats - starters[:, None]) % model.players, axis=1
+    )
+
+
+@torch.inference_mode()
 def predict_completed_rounds(
-    model: BoundaryValueModel | None, states: Sequence[sj.Skyjo]
+    model: BoundaryModel | None, states: Sequence[sj.Skyjo]
 ) -> np.ndarray:
     """Evaluate each sampled ending, retaining terminal mass and absolute seats.
 
@@ -61,6 +99,7 @@ def predict_completed_rounds(
     values = np.empty((len(states), players), dtype=np.float32)
     continuing = []
     scores = []
+    starters = []
     for index, state in enumerate(states):
         if sj.get_player_count(state) != players or not sj.get_round_over(state):
             raise ValueError("Expected completed rounds with matching player counts")
@@ -68,24 +107,21 @@ def predict_completed_rounds(
             values[index] = outcome_values.skyjo_to_game_state_value(state)
         else:
             continuing.append(index)
-            scores.append(sj.get_game_scores(state))
+            scores.append(sj.get_fixed_perspective_game_scores(state))
+            starters.append(sj.get_player(state))
     if continuing:
         if model is None or model.players != players:
             raise ValueError("Continuing rounds require a matching boundary model")
-        predictions = model(
-            torch.as_tensor(np.asarray(scores), dtype=torch.float32)
-        ).numpy()
-        for index, prediction in zip(continuing, predictions, strict=True):
-            values[index] = outcome_values.to_state_value(
-                prediction, sj.get_player(states[index])
-            )
+        values[continuing] = fixed_seat_values(model, scores, starters)
     return values
 
 
 class ScoreBoundaryEvaluator:
     """Frozen score model supplied by experiment setup, with no search-time I/O."""
 
-    def __init__(self, model: BoundaryValueModel | None):
+    fixed_settlement_value = True
+
+    def __init__(self, model: BoundaryModel | None):
         self.model = model
 
     def evaluate(self, completed_rounds, rng):

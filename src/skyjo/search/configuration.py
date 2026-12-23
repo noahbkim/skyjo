@@ -48,6 +48,8 @@ class SearchConfig:
     completed_q_rescale: bool = True
     replicas: int = 1
     uncertainty_z: float = 1.0
+    # Independent settlements per traversal when using a pre-deal value model.
+    settlement_samples_per_visit: int = 1
 
     def __post_init__(self):
         for name in ("c_puct", "completed_q_scale"):
@@ -70,9 +72,18 @@ class SearchConfig:
             not np.isfinite(self.dirichlet_alpha) or self.dirichlet_alpha <= 0
         ):
             raise ValueError("dirichlet_alpha must be finite and positive")
-        for name in ("boundary_samples", "gumbel_candidates", "replicas"):
+        for name in (
+            "boundary_samples",
+            "settlement_samples_per_visit",
+            "gumbel_candidates",
+            "replicas",
+        ):
             if type(getattr(self, name)) is not int or getattr(self, name) < 1:
                 raise ValueError(f"{name} must be a positive integer")
+        if self.settlement_samples_per_visit > 1 and self.boundary_samples > 1:
+            raise ValueError(
+                "Choose either per-visit settlement samples or a larger first boundary batch"
+            )
         for name in (
             "merge_symmetric_actions",
             "uniform_group_priors",

@@ -136,6 +136,8 @@ def decode_checkpoint(source, *, map_location="cpu") -> dict[str, typing.Any]:
     for name in ("model_state_dict", "configuration", "progress"):
         if name not in payload:
             raise CheckpointFormatError(f"Checkpoint is missing required {name}")
+    if "boundary_value" in payload and not isinstance(payload["boundary_value"], dict):
+        raise CheckpointFormatError("Expected a boundary value checkpoint payload")
     return payload
 
 

@@ -32,7 +32,8 @@ def _module_signature(module):
     return type(module), module.extra_repr(), options
 
 
-def export_model(model):
+def model_parameters(model):
+    """Return the checked NumPy weights and arguments for the native constructor."""
     require_reference_contract("model")
     supported = (
         skynet.EquivariantSkyNet,
@@ -89,9 +90,7 @@ def export_model(model):
         if tensor.device.type != "cpu" or tensor.dtype != torch.float32:
             raise ValueError(f"Native export requires CPU float32 weights: {name}")
         weights[name] = tensor.detach().contiguous().numpy()
-    from .backend import native
-
-    return native.Model(
+    return (
         weights,
         model.embedding_dimensions,
         model.global_state_embedding_dimensions,
@@ -100,3 +99,9 @@ def export_model(model):
         isinstance(model, skynet.RichBoardEquivariantSkyNet),
         model.policy_normalization == "groups",
     )
+
+
+def export_model(model):
+    from .backend import native
+
+    return native.Model(*model_parameters(model))

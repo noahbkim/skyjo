@@ -146,7 +146,8 @@ class Model {
             a.x[i] += b.x[i];
         }
     }
-    Matrix attention(const Matrix &input, int length, const std::string &name) const {
+    Matrix attention(const Matrix &input, int length, const std::string &name,
+                     const std::vector<int> &output_rows = {}) const {
         auto normalized = norm(input, name + ".norm1");
         const auto &w = param(name + ".self_attn.in_proj_weight");
         const auto &bias = param(name + ".self_attn.in_proj_bias").x;
@@ -159,43 +160,51 @@ class Model {
                 qkv.row(r)[c] += bias[c];
             }
         }
-        Matrix attended(input.rows, width);
+        Matrix attended(output_rows.empty() ? input.rows : int(output_rows.size()), width);
         int d = width / heads;
         float scale = 1.f / std::sqrt(float(d));
-        for (int base = 0; base < input.rows; base += length) {
+        for (int i = 0; i < attended.rows; ++i) {
+            int source = output_rows.empty() ? i : output_rows[i];
+            int base = (source / length) * length;
             for (int h = 0; h < heads; ++h) {
-                for (int i = 0; i < length; ++i) {
-                    const float *q = qkv.row(base + i) + h * d;
-                    float scores[5], best = -std::numeric_limits<float>::infinity(),
-                                     total = 0;
-                    for (int j = 0; j < length; ++j) {
-                        const float *k = qkv.row(base + j) + width + h * d;
-                        float dot = 0;
-                        for (int c = 0; c < d; ++c) {
-                            dot += (q[c] * scale) * k[c];
-                        }
-                        scores[j] = dot;
-                        best = std::max(best, dot);
+                const float *q = qkv.row(source) + h * d;
+                float scores[5], best = -std::numeric_limits<float>::infinity(),
+                                 total = 0;
+                for (int j = 0; j < length; ++j) {
+                    const float *k = qkv.row(base + j) + width + h * d;
+                    float dot = 0;
+                    for (int c = 0; c < d; ++c) {
+                        dot += (q[c] * scale) * k[c];
                     }
-                    for (int j = 0; j < length; ++j) {
-                        scores[j] = std::exp(scores[j] - best);
-                        total += scores[j];
-                    }
-                    for (int j = 0; j < length; ++j) {
-                        scores[j] /= total;
-                    }
-                    float *out = attended.row(base + i) + h * d;
-                    for (int j = 0; j < length; ++j) {
-                        const float *v = qkv.row(base + j) + 2 * width + h * d;
-                        for (int c = 0; c < d; ++c) {
-                            out[c] += scores[j] * v[c];
-                        }
+                    scores[j] = dot;
+                    best = std::max(best, dot);
+                }
+                for (int j = 0; j < length; ++j) {
+                    scores[j] = std::exp(scores[j] - best);
+                    total += scores[j];
+                }
+                for (int j = 0; j < length; ++j) {
+                    scores[j] /= total;
+                }
+                float *out = attended.row(i) + h * d;
+                for (int j = 0; j < length; ++j) {
+                    const float *v = qkv.row(base + j) + 2 * width + h * d;
+                    for (int c = 0; c < d; ++c) {
+                        out[c] += scores[j] * v[c];
                     }
                 }
             }
         }
         auto projected = linear(attended, name + ".self_attn.out_proj");
-        residual(projected, input);
+        if (output_rows.empty()) {
+            residual(projected, input);
+        } else {
+            for (int i = 0; i < projected.rows; ++i) {
+                for (int e = 0; e < width; ++e) {
+                    projected.row(i)[e] += input.row(output_rows[i])[e];
+                }
+            }
+        }
         if (rich) {
             auto hidden = linear(norm(projected, name + ".norm2"), name + ".mlp.0");
             relu(hidden);
@@ -205,7 +214,32 @@ class Model {
         return projected;
     }
 
-    Matrix card_features(const Matrix &nse, const std::vector<State> &boards) const {
+    // The last column-attention block only feeds the eight column summaries and
+    // the acting player's legal card logits. Earlier blocks still need all tokens
+    // as keys and values for subsequent attention.
+    static std::vector<int> legal_output_rows(
+        const std::vector<std::array<int, kActions>> &masks) {
+        std::vector<int> rows;
+        for (int b = 0; b < int(masks.size()); ++b) {
+            for (int column = 0; column < 8; ++column) {
+                int summary = (b * 8 + column) * 5;
+                rows.push_back(summary);
+                if (column >= 4) {
+                    continue;
+                }
+                for (int row = 0; row < 3; ++row) {
+                    int cell = row * 4 + column;
+                    if (masks[b][4 + cell] || masks[b][16 + cell]) {
+                        rows.push_back(summary + 2 + row);
+                    }
+                }
+            }
+        }
+        return rows;
+    }
+
+    Matrix card_features(const Matrix &nse, const std::vector<State> &boards,
+                         const std::vector<int> &final_rows) const {
         int batch = nse.rows;
         Matrix tokens(batch * 8 * 5, width);
         const auto &card = param("card_embedder.weight").x,
@@ -225,9 +259,16 @@ class Model {
                 }
             }
         }
-        for (int block = 0; block < 3; ++block) {
+        for (int block = 0; block < 2; ++block) {
             tokens = attention(tokens, 5,
                                "card_within_column_attention." + std::to_string(block));
+        }
+        auto final = attention(tokens, 5, "card_within_column_attention.2", final_rows);
+        if (final_rows.empty()) {
+            return final;
+        }
+        for (int i = 0; i < final.rows; ++i) {
+            std::copy_n(final.row(i), width, tokens.row(final_rows[i]));
         }
         return tokens;
     }
@@ -368,7 +409,7 @@ class Model {
     }
     py::tuple evaluate(py::array_t<float, py::array::c_style> spatial,
                        py::array_t<float, py::array::c_style> nonspatial,
-                       py::array_t<float, py::array::c_style> mask) const {
+                       py::array_t<float, py::array::c_style> mask, bool legal_outputs_only) const {
         if (spatial.ndim() != 5) {
             throw std::invalid_argument("spatial shape must be (batch,2,3,4,17)");
         }
@@ -377,8 +418,8 @@ class Model {
         require_shape(nonspatial, {batch, kNonspatialSize}, "nonspatial");
         require_shape(mask, {batch, kActions}, "mask");
         if (batch == 0) {
-            return py::make_tuple(py::array_t<float>({0, 2}),
-                                  py::array_t<float>({0, kActions}));
+            return py::make_tuple(py::array_t<float>(py::array::ShapeContainer{0, 2}),
+                                  py::array_t<float>(py::array::ShapeContainer{0, kActions}));
         }
         std::vector<State> boards(batch);
         std::vector<std::array<int, kActions>> masks(batch);
@@ -417,12 +458,15 @@ class Model {
         Matrix ns(batch, 69);
         std::copy(nonspatial.data(), nonspatial.data() + nonspatial.size(), ns.x.begin());
         auto nse = linear(ns, "non_spatial_embedder", false);
-        auto tokens = card_features(nse, boards);
+        auto final_rows = legal_outputs_only ? legal_output_rows(masks) : std::vector<int>{};
+        auto tokens = card_features(nse, boards, final_rows);
         auto columns = column_features(tokens, batch);
         auto global = global_features(columns, nse);
         auto value_logits = linear(global, "value_tail.mlp.0");
         auto nonpos = linear(global, "policy_tail.non_positional_logits_mlp.0");
-        auto pos = position_logits(tokens, columns, global);
+        // A summary-only pass has no positional actions. Those logits are masked.
+        bool summary_only = final_rows.size() == size_t(batch) * 8;
+        auto pos = summary_only ? Matrix(batch * 12, 2) : position_logits(tokens, columns, global);
         return probabilities(boards, masks, value_logits, nonpos, pos);
     }
 };
