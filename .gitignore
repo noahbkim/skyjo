@@ -1,5 +1,14 @@
 ## experiments
-/experiments/
+/experiments/*
+!/experiments/skyjo_auxiliary/
+# Only the shared settlement code is needed from the archived training study.
+/experiments/skyjo_auxiliary/*
+!/experiments/skyjo_auxiliary/__init__.py
+!/experiments/skyjo_auxiliary/endings.py
+!/experiments/skyjo_auxiliary/test_endings.py
+!/experiments/endgame_validation/
+!/experiments/discard_validation/
+!/experiments/scenario_validation/
 .runs/
 /docs/findings/
 /configs/local/
@@ -12,6 +21,16 @@ data/
 !/data/search-positions/
 /data/search-positions/*
 !/data/search-positions/*.json
+!/data/validation/
+/data/validation/*
+!/data/validation/exact-endgames-v1/
+!/data/validation/discard-counts-v1/
+!/data/validation/discard-counts-v2/
+!/data/validation/scenarios-v1/
+/data/validation/*/*
+!/data/validation/*/README.md
+!/data/validation/*/manifest.json
+!/data/validation/*/positions.jsonl.gz
 
 ## models
 models/
