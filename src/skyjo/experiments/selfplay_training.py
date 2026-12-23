@@ -25,7 +25,6 @@ from skyjo.experiments import (
     runs,
     training_budget,
 )
-from skyjo.experiments.artifacts import RunArtifacts
 from skyjo.experiments.generation import (
     configure_torch_worker,
     generate_iteration,
@@ -145,6 +144,7 @@ def train_self_play(
     parent: continuation.Continuation | None = None,
     budget: training_budget.TrainingBudget | None = None,
     requested_settings: dict | None = None,
+    release_initial_dataset: typing.Callable[[], None] | None = None,
 ) -> TrainingRunResult:
     training_config = settings.training
     players, run_seed = settings.players, settings.seed
@@ -188,7 +188,12 @@ def train_self_play(
         parent=parent,
         run_id=recorder.manifest["run_id"] if recorder else None,
         requested_settings=requested_settings,
+        recorder=recorder,
     )
+    # The session now owns every replay array in RAM. A caller that unpacked a
+    # temporary input can release it before the first independent replay save.
+    if release_initial_dataset is not None:
+        release_initial_dataset()
     learner, training_data_buffer, state = (
         session.learner,
         session.replay,
@@ -198,12 +203,7 @@ def train_self_play(
     model = learner.model
     initial_iteration = state.progress.iteration
     recording = experiment_training.RecipeRecording(recorder)
-    artifacts = RunArtifacts(
-        recorder,
-        replay_path,
-        initial_dataset=initial_training_dataset_path,
-        dataset_id=training_data_buffer.dataset_id,
-    )
+    artifacts = session.artifacts
     initial = artifacts.save_checkpoint(
         checkpoints_dir / "checkpoint_000000.pth",
         learner,
@@ -518,6 +518,7 @@ def launch(
     repository: pathlib.Path,
     allow_dirty: bool = False,
     activity_path: pathlib.Path | None = None,
+    release_initial_dataset: typing.Callable[[], None] | None = None,
 ) -> TrainingRunResult:
     """Start one independent fresh or checkpoint-initialized recorded run."""
     invocation_started = time.perf_counter()
@@ -616,6 +617,7 @@ def launch(
                 budget=budget,
                 recorder=recorder,
                 requested_settings=requested_settings,
+                release_initial_dataset=release_initial_dataset,
             )
             result_path = recorder.path / "result.json"
             result_path.write_text(json.dumps(result.to_dict(), indent=2) + "\n")

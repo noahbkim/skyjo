@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -74,6 +75,7 @@ class Learner:
         diagnostics=None,
         gradient_scales=None,
         learning_rate_schedule: train.CosineLearningRate | None = None,
+        after_step: Callable[[int], None] | None = None,
     ):
         return train.train_steps(
             self.model,
@@ -86,6 +88,7 @@ class Learner:
             gradient_scales=gradient_scales,
             sampling_rng=self.sampling_rng,
             learning_rate_schedule=learning_rate_schedule,
+            after_step=after_step,
         )
 
     def evaluate(self, replay, *, batch_size, indices=None, diagnostics=False):

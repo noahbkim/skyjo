@@ -19,6 +19,7 @@ from skyjo.learning import (
 from skyjo.learning.learner import Learner
 
 from . import experiment_config
+from .artifacts import RunArtifacts
 from .settings import SelfPlayRunConfig
 from .state import TrainingState
 
@@ -31,6 +32,7 @@ class TrainingSession:
     replay: buffer.ReplayBuffer
     state: TrainingState
     checkpoint_configuration: dict
+    artifacts: RunArtifacts
 
 
 def initialize_training_data_buffer(
@@ -51,10 +53,23 @@ def initialize_training_data_buffer(
 
 
 def _prefit_student(
-    learner: Learner, replay: buffer.ReplayBuffer, settings: SelfPlayRunConfig
+    session: TrainingSession, settings: SelfPlayRunConfig, checkpoints_dir: Path
 ) -> dict:
     """Fit the freshly initialized student before its first generation."""
     steps, batch_size = settings.prefit_steps, settings.training.batch_size
+    learner, replay = session.learner, session.replay
+    checkpoint_steps = set(settings.prefit_checkpoint_steps)
+
+    def save_milestone(step: int):
+        if step in checkpoint_steps:
+            session.artifacts.save_checkpoint(
+                checkpoints_dir / f"prefit_{step:06d}.pth",
+                learner,
+                session.checkpoint_configuration,
+                session.state.trained(iteration=0, steps=step, batch_size=batch_size),
+                role="prefit",
+            )
+
     logger.info(
         "[PREFIT] Fitting %s steps on %s source games (%s positions)",
         steps,
@@ -69,6 +84,7 @@ def _prefit_student(
         batch_size=batch_size,
         gradient_scales=scales,
         learning_rate_schedule=settings.training.learning_rate_schedule,
+        after_step=save_milestone if checkpoint_steps else None,
     )
     seconds = time.perf_counter() - started
     logger.info("[PREFIT] Completed %s updates in %.1fs", steps, seconds)
@@ -94,6 +110,7 @@ def prepare_training(
     parent: continuation.Continuation | None,
     run_id: str | None,
     requested_settings: dict | None = None,
+    recorder=None,
 ) -> TrainingSession:
     players, run_seed = settings.players, settings.seed
     training_config = settings.training
@@ -278,16 +295,26 @@ def prepare_training(
             parent and parent.payload["continuation_state"].get("diagnostic_done")
         ),
     )
+    artifacts = RunArtifacts(
+        recorder,
+        (checkpoints_dir.parent / "data/replay").resolve(),
+        initial_dataset=initial_training_dataset_path,
+        dataset_id=training_data_buffer.dataset_id,
+        behavior_probes=settings.observations.behavior_probes,
+    )
+    session = TrainingSession(
+        learner, training_data_buffer, state, run_configuration, artifacts
+    )
     if settings.prefit_steps:
-        run_configuration["replay_prefit"] = _prefit_student(
-            learner, training_data_buffer, settings
+        session.state = dataclasses.replace(
+            state, diagnostic_done=training_config.gradient_diagnostic
         )
-        state = state.trained(
+        run_configuration["replay_prefit"] = _prefit_student(
+            session, settings, checkpoints_dir
+        )
+        session.state = session.state.trained(
             iteration=0,
             steps=settings.prefit_steps,
             batch_size=training_config.batch_size,
         )
-        state = dataclasses.replace(
-            state, diagnostic_done=training_config.gradient_diagnostic
-        )
-    return TrainingSession(learner, training_data_buffer, state, run_configuration)
+    return session

@@ -77,6 +77,7 @@ class SelfPlayRunConfig:
     dataset_id: str | None = None
     bootstrap_checkpoint: Path | None = None
     prefit_steps: int = 0
+    prefit_checkpoint_steps: tuple[int, ...] = ()
 
     @classmethod
     def from_resolved(cls, config, *, search=None):
@@ -128,6 +129,7 @@ class SelfPlayRunConfig:
             if config["bootstrap_checkpoint"]
             else None,
             t.get("prefit_steps", 0),
+            tuple(t.get("prefit_checkpoint_steps", ())),
         )
 
 

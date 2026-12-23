@@ -17,6 +17,7 @@ from skyjo.experiments import selfplay_training as runner
 from skyjo.experiments import suites as experiments
 from skyjo.learning import buffer, continuation, models, replay_io, targets
 from skyjo.learning.learner import Learner
+from skyjo.learning.train import CosineLearningRate
 from skyjo.simulation import play
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -363,25 +364,51 @@ def test_wider_student_fits_teacher_replay_before_generating(parent_run, tmp_pat
         embedding_dimensions=16, global_state_embedding_dimensions=32
     )
     config["replay"]["initial_dataset"] = str(source)
-    config["training"].update(prefit_steps=2, batch_size=8, gradient_diagnostic=True)
+    config["training"].update(
+        prefit_steps=3,
+        prefit_checkpoint_steps=[1, 2],
+        batch_size=8,
+        learn_rate_final=0.0001,
+        gradient_diagnostic=True,
+    )
     path = launch(tmp_path, config)
 
     initial = torch.load(path / "checkpoints/checkpoint_000000.pth", weights_only=False)
     replay = replay_io.load(source)
     expected = Learner.from_configuration(config, config["seed"])
-    expected.fit(replay, steps=2, batch_size=8)
-    torch.testing.assert_close(initial["model_state_dict"], expected.model.state_dict())
+    schedule = CosineLearningRate(config["training"]["learn_rate"], 0.0001)
+    expected.fit(replay, steps=3, batch_size=8, learning_rate_schedule=schedule)
     torch.testing.assert_close(
-        initial["optimizer_state_dict"], expected.optimizer.state_dict()
+        initial["model_state_dict"], expected.model.state_dict(), rtol=0, atol=0
     )
+    torch.testing.assert_close(
+        initial["optimizer_state_dict"], expected.optimizer.state_dict(), rtol=0, atol=0
+    )
+    assert torch.equal(initial["rng_state"]["torch_cpu"], torch.get_rng_state())
     assert initial["sampling_rng_state"] == expected.sampling_rng.bit_generator.state
     assert (
         initial["progress"]["generated_games"]
         == initial["continuation_state"]["generated_positions"]
         == 0
     )
-    assert initial["progress"]["optimizer_steps"] == 2
-    assert initial["progress"]["sampled_positions"] == 16
+    assert initial["progress"]["optimizer_steps"] == 3
+    assert initial["progress"]["sampled_positions"] == 24
+    snapshots = [
+        record
+        for record in records(path, "artifacts.jsonl")
+        if record.get("artifact_kind") == "prefit_checkpoint"
+    ]
+    assert [record["progress"]["optimizer_steps"] for record in snapshots] == [1, 2]
+    for step, record in enumerate(snapshots, start=1):
+        assert record["metadata"]["role"] == "prefit"
+        assert record["path"] == f"checkpoints/prefit_{step:06d}.pth"
+        assert runs.file_digest(path / record["path"]) == record["sha256"]
+        partial = torch.load(path / record["path"], weights_only=False)
+        assert partial["progress"]["sampled_positions"] == step * 8
+        assert partial["progress"]["generated_games"] == 0
+        assert partial["optimizer_state_dict"]["param_groups"][0][
+            "lr"
+        ] == schedule.at_step(step - 1, 3)
     prefit = initial["configuration"]["replay_prefit"]
     assert prefit["source_dataset_id"] == replay.dataset_id
     result = json.loads((path / "result.json").read_text())
@@ -404,7 +431,7 @@ def test_wider_student_fits_teacher_replay_before_generating(parent_run, tmp_pat
     )
     _, final = final_checkpoint(path)
     assert final["progress"]["generated_games"] == 1
-    assert final["progress"]["optimizer_steps"] > 2
+    assert final["progress"]["optimizer_steps"] > 3
     assert {p: runs.file_digest(p) for p in original} == original
 
 

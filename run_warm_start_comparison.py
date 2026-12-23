@@ -20,13 +20,13 @@ def compare(
     added_games: Annotated[
         list[int],
         typer.Option(
-            help="New self-play games since each arm's initial checkpoint. Repeat for multiple milestones."
+            help="New self-play games since each arm's comparison start. Repeat for multiple milestones."
         ),
     ],
     output: Annotated[Path, typer.Option(help="Directory for matchup reports.")],
     control_run: Annotated[
         Path | None,
-        typer.Option(help="Recorded small-model continuation or stage directory."),
+        typer.Option(help="Recorded small-model run or stage directory."),
     ] = None,
     backend: Literal["native", "reference"] = "native",
     seed_count: Annotated[
@@ -34,6 +34,13 @@ def compare(
     ] = 64,
     seed: int = 20261130,
     workers: Annotated[int, typer.Option(min=1)] = 8,
+    historical_start_iteration: Annotated[
+        int | None,
+        typer.Option(
+            min=0,
+            help="Use this recorded control checkpoint as the frozen parent and historical time origin.",
+        ),
+    ] = None,
 ) -> list[Path]:
     if backend == "native":
         from skyjo.experiments.warm_start import native_backend
@@ -49,6 +56,7 @@ def compare(
         seed_count=seed_count,
         seed=seed,
         workers=workers,
+        historical_start_iteration=historical_start_iteration,
     )
     for path in paths:
         typer.echo(path)

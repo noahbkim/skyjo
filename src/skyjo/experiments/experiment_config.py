@@ -37,6 +37,7 @@ DEFAULTS = {
     "training": {
         "batch_size": 256,
         "prefit_steps": 0,
+        "prefit_checkpoint_steps": [],
         "replay_ratio": 4.0,
         "replay_ratio_after_fill": None,
         "learn_rate": 0.001,
@@ -68,7 +69,7 @@ DEFAULTS = {
     },
     "budget": {"iterations": 10, "max_seconds": 0.0, "checkpoint_interval": 1},
     "logging": {"progress_interval_seconds": 0.0},
-    "validation": {"concept_interval": 5},
+    "validation": {"concept_interval": 5, "behavior_probes": False},
     "execution": {
         "device": "cpu",
         "workers": 8,
@@ -213,6 +214,14 @@ def resolve_configuration(supplied: dict, *, base_directory: pathlib.Path) -> di
     training, replay = (config[key] for key in ("training", "replay"))
     if training["prefit_steps"] < 0:
         raise ValueError("training.prefit_steps cannot be negative")
+    milestones = training["prefit_checkpoint_steps"]
+    if any(
+        type(step) is not int or not 0 < step < training["prefit_steps"]
+        for step in milestones
+    ) or milestones != sorted(set(milestones)):
+        raise ValueError(
+            "training.prefit_checkpoint_steps must be increasing integer steps strictly between zero and prefit_steps"
+        )
     if training["prefit_steps"] and (
         replay["initial_dataset"] is None
         or config["initial_checkpoint"] is not None
@@ -269,6 +278,8 @@ def resolve_configuration(supplied: dict, *, base_directory: pathlib.Path) -> di
         raise ValueError("logging.progress_interval_seconds cannot be negative")
     if config["validation"]["concept_interval"] < 0:
         raise ValueError("validation.concept_interval cannot be negative")
+    if config["validation"]["behavior_probes"] and config["players"] != 2:
+        raise ValueError("validation.behavior_probes requires a two-player model")
     if not 2 <= config["players"] <= game.PLAYER_COUNT or config["seed"] < 0:
         raise ValueError(
             "players must be between two and eight and seed must be nonnegative"
