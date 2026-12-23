@@ -67,21 +67,6 @@ class GameResult:
         )
 
 
-def print_round_history(
-    game_history: RoundHistory,
-):
-    for entry in game_history:
-        print(sj.visualize_state(entry.state))
-        if entry.action is not None:
-            print(f"ACTION: {sj.get_action_name(entry.action)}")
-        print(f"ACTION PROBABILITIES: {entry.action_probabilities}")
-        if entry.training_policy is not None:
-            print(f"TRAINING POLICY: {entry.training_policy}")
-
-
-# MARK: Selfplay
-
-
 def play_round(
     players: list[player.Player],
     debug: bool = False,
