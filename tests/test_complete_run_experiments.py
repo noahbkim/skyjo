@@ -76,7 +76,8 @@ iterations = 1
     monkeypatch.setattr(selfplay_training, "launch", train)
     matches = []
 
-    def compare(settings):
+    def compare(settings, *, capture_dir):
+        assert capture_dir.name == f"comparison-{len(matches) + 1:03d}-replay"
         matches.append(settings)
         return evaluation.MatchResult(
             settings,

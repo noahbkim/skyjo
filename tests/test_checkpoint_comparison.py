@@ -19,6 +19,7 @@ import run_checkpoint_comparison as cli
 from skyjo.engine import game as sj
 from skyjo.experiments import contestants, evaluation
 from skyjo.experiments.contestants import ContestantConfig
+from skyjo.experiments.selfplay_bank import SnapshotReplay
 from skyjo.learning import checkpoint, models
 from skyjo.learning.boundary_value import BoundaryValueModel
 from skyjo.search.mcts import SearchConfig
@@ -45,6 +46,34 @@ def assert_runtime_unchanged(saved, threads):
     assert random.getstate() == saved["python"]
     np.testing.assert_equal(np.random.get_state(), saved["numpy"])
     assert torch.equal(torch.get_rng_state(), saved["torch_cpu"])
+
+
+def test_bundled_head_is_active_in_search_and_separate_from_board_weights(
+    model_checkpoint, tmp_path
+):
+    payload = checkpoint.decode_checkpoint(model_checkpoint)
+    head = BoundaryValueModel("logistic", 2)
+    payload["boundary_value"] = {
+        "format": "skyjo.boundary-value",
+        "version": 1,
+        "players": 2,
+        "score_scale": 100.0,
+        "input_order": "next starter first, then cyclic seat order",
+        "kind": head.kind,
+        "hidden_width": head.hidden_width,
+        "model_state_dict": head.state_dict(),
+    }
+    path = tmp_path / "bundled.pth"
+    torch.save(payload, path)
+    plain = contestants.prepare(ContestantConfig(checkpoint=str(model_checkpoint)))
+    bundled = contestants.prepare(ContestantConfig(checkpoint=str(path)))
+    assert plain.boundary_evaluator is None
+    torch.testing.assert_close(
+        plain.evaluator.model.state_dict(), bundled.evaluator.model.state_dict()
+    )
+    player = bundled.player(np.random.default_rng(42))
+    scores = torch.tensor([[12.0, 34.0]])
+    torch.testing.assert_close(player.boundary_evaluator.model(scores), head(scores))
 
 
 def test_balanced_seats_share_ties_and_restore_runtime_on_callback_failure(
@@ -113,13 +142,14 @@ def test_recording_keeps_completed_game_when_interrupted(
     tmp_path, model_checkpoint, monkeypatch
 ):
     calls = 0
+    original = evaluation.play.play_game
 
     def play_game(players, **kwargs):
         nonlocal calls
         calls += 1
         if calls == 2:
             raise KeyboardInterrupt()
-        return SimpleNamespace(final_scores=(100, 100), winners=(0, 1), rounds=[None])
+        return original(players, **kwargs)
 
     monkeypatch.setattr(evaluation.play, "play_game", play_game)
     contestant = ContestantConfig(checkpoint=str(model_checkpoint), iterations=1)
@@ -136,6 +166,46 @@ def test_recording_keeps_completed_game_when_interrupted(
     ]
     assert sum(event["kind"] == "evaluation_game_completed" for event in events) == 1
     assert not (run_path / "comparison.json").exists()
+    assert not (run_path / "faceoff-replay" / "snapshot.json").exists()
+
+
+def test_search_faceoff_captures_visit_targets_without_changing_moves(
+    tmp_path, model_checkpoint, monkeypatch
+):
+    contestant = ContestantConfig(checkpoint=str(model_checkpoint), iterations=4)
+    settings = evaluation.EvaluationConfig(contestant, contestant, seed_count=1)
+    original = evaluation.play.play_game
+    expected_actions = []
+
+    def actions(result):
+        return [[entry.action for entry in rd.history[:-1]] for rd in result.rounds]
+
+    def observe(*args, **kwargs):
+        result = original(*args, **kwargs)
+        expected_actions.append(actions(result))
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluation.play, "play_game", observe)
+        reference = evaluation.evaluate_checkpoints(settings).to_dict()
+    output = evaluation.launch_comparison(
+        dataclasses.replace(settings, workers=2),
+        tmp_path / "runs",
+        repository=ROOT,
+        allow_dirty=True,
+    )
+    report = json.loads((output / "comparison.json").read_bytes())
+    assert report["games"] == reference["games"]
+    replay = SnapshotReplay(Path(report["training_snapshot"]))
+    assert replay.metadata["games"] == 2
+    for i, expected in enumerate(expected_actions):
+        saved = replay.read_game(i).result
+        assert actions(saved) == expected
+        decisions = [e for rd in saved.rounds for e in rd.history[:-1]]
+        # Default legacy play is greedy. At temperature zero its recorded target
+        # would collapse if capture accidentally reused the action probabilities.
+        assert any(np.count_nonzero(e.training_policy) > 1 for e in decisions)
+        assert all(np.count_nonzero(e.action_probabilities) == 1 for e in decisions)
 
 
 @pytest.mark.parametrize("first_round", [False, True])
@@ -185,7 +255,9 @@ merge_symmetric_actions = false
     )
     saved, threads = checkpoint.capture_rng_state(), torch.get_num_threads()
     observed_scores = []
+    observed_moves = []
     real_round = evaluation.play.play_round
+    real_game = evaluation.play.play_game
 
     def observe_round(*args, **kwargs):
         history = real_round(*args, **kwargs)
@@ -195,6 +267,13 @@ merge_symmetric_actions = false
             sj.get_fixed_perspective_round_scores(history[-1].state).tolist()
         )
         return history
+
+    def observe_game(*args, **kwargs):
+        result = real_game(*args, **kwargs)
+        observed_moves.append(
+            [e.action for rd in result.rounds for e in rd.history[:-1]]
+        )
+        return result
 
     with monkeypatch.context() as patch:
         if first_round:
@@ -206,6 +285,8 @@ merge_symmetric_actions = false
                     "First-round evaluation must stop before round two"
                 ),
             )
+        else:
+            patch.setattr(evaluation.play, "play_game", observe_game)
         serial = evaluation.evaluate_checkpoints(settings).to_dict()
     if first_round:
         assert [game["round_scores"] for game in serial["games"]] == observed_scores
@@ -241,6 +322,21 @@ merge_symmetric_actions = false
     assert result.exit_code == 0, result.output
     (run_path,) = (tmp_path / "runs").iterdir()
     report = json.loads((run_path / "comparison.json").read_text())
+    if first_round:
+        assert "training_snapshot" not in report
+    else:
+        replay = SnapshotReplay(Path(report["training_snapshot"]))
+        search_moves = 0
+        for i, game in enumerate(report["games"]):
+            saved_game = replay.read_game(i).result
+            entries = [e for rd in saved_game.rounds for e in rd.history[:-1]]
+            assert [e.action for e in entries] == observed_moves[i]
+            for entry in entries:
+                is_search = game["seats"][sj.get_player(entry.state)] == "variant"
+                assert entry.trainable == is_search
+                assert (entry.training_policy is not None) == is_search
+                search_moves += is_search
+        assert len(replay) == search_moves
     assert report["games"] == serial["games"]
     assert report["pairs"] == settings.seed_count
     assert report["rounds"] == sum(
@@ -257,6 +353,22 @@ merge_symmetric_actions = false
     assert report["execution"]["effective_workers"] == 2
     assert json.loads((run_path / "run.json").read_text())["status"] == "completed"
     assert_runtime_unchanged(saved, threads)
+
+
+def test_policy_only_match_records_scores_without_creating_replay(
+    tmp_path, model_checkpoint
+):
+    policy = ContestantConfig(checkpoint=str(model_checkpoint), mode="policy")
+    directory = evaluation.launch_comparison(
+        evaluation.EvaluationConfig(policy, policy, seed_count=1),
+        tmp_path / "runs",
+        repository=ROOT,
+        allow_dirty=True,
+    )
+    report = json.loads((directory / "comparison.json").read_bytes())
+    assert len(report["games"]) == 2
+    assert "training_snapshot" not in report
+    assert not (directory / "faceoff-replay").exists()
 
 
 def test_abrupt_parallel_worker_exit_fails_recorded_run(tmp_path, model_checkpoint):

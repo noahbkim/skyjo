@@ -37,6 +37,12 @@ def compare(
         typer.Option(help="Stop after the first round from a fresh zero-score game."),
     ] = False,
     activity_log: Path | None = None,
+    capture_training: Annotated[
+        bool,
+        typer.Option(
+            help="Save full-game histories and training rows for each search player's moves."
+        ),
+    ] = True,
 ) -> Path:
     settings = evaluation.EvaluationConfig(
         contestants.from_file(control, control_settings, iterations=iterations),
@@ -55,8 +61,11 @@ def compare(
         repository=Path(__file__).resolve().parent,
         allow_dirty=allow_dirty,
         activity_path=activity_log,
+        capture_training=capture_training,
     )
     typer.echo(f"Report: {path / 'comparison.json'}")
+    if capture_training and evaluation.supports_training_capture(settings):
+        typer.echo(f"Training snapshot: {path / 'faceoff-replay' / 'snapshot.json'}")
     return path
 
 
