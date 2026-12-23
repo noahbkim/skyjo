@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Train on a saved replay dataset with a cumulative optimizer-step budget.
-Promote when: Reusable work belongs in skyjo.experiments.offline_training.
-"""
+"""Train on a saved replay dataset with a cumulative optimizer-step budget."""
 
 import json
 import pathlib

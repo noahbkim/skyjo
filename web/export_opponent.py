@@ -1,6 +1,4 @@
-"""Status: manual. Purpose: Build the ranked CP13 opponent from its trusted checkpoint.
-Promote when: Additional ranked opponents need a shared release pipeline.
-"""
+"""Build the ranked CP13 opponent from its trusted checkpoint."""
 
 import hashlib
 import json

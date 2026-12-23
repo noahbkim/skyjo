@@ -186,14 +186,14 @@ def match(
         return
     for role, actor in result["checkpoints"].items():
         typer.echo(f"{role.capitalize()}  {actor.get('path') or actor.get('sha256')}")
-    unit = "opening rounds" if result["first_round"] else "games"
+    unit = "Opening rounds" if result["first_round"] else "Games"
     typer.echo(
-        f"{result['game_count']:,} {unit} in {result['pairs']:,} seat-swapped pairs"
+        f"{unit}  {result['game_count']:,}    Seat-swapped pairs  {result['pairs']:,}"
     )
     low, high = result["win_credit_ci95"]
     typer.echo(
-        f"Variant  {result['variant_wins']:,} wins, {result['ties']:,} ties, "
-        f"{result['control_wins']:,} losses"
+        f"Variant wins  {result['variant_wins']:,}    Ties  {result['ties']:,}    "
+        f"Control wins  {result['control_wins']:,}"
     )
     typer.echo(
         f"Win credit  {result['variant_win_fraction']:.2%} "

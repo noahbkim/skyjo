@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Time fixed transition, inference, search and optimization workloads.
-Promote when: These timings become a recurring performance check.
-"""
+"""Time fixed transition, inference, search and optimization workloads."""
 
 import json
 import random
@@ -110,9 +107,5 @@ def benchmark() -> dict:
         torch.set_num_threads(caller_threads)
 
 
-def main() -> None:
-    typer.run(benchmark)
-
-
 if __name__ == "__main__":
-    main()
+    typer.run(benchmark)

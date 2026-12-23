@@ -1,6 +1,4 @@
-"""Status: manual
-Purpose: Build the synthetic, matched discard-count validation set.
-"""
+"""Build the synthetic, matched discard-count validation set."""
 
 import gzip
 import hashlib

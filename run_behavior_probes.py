@@ -1,6 +1,4 @@
-"""Status: manual
-Purpose: Compare checkpoints on frozen Skyjo behavior probes with optional paired search.
-"""
+"""Compare checkpoints on frozen Skyjo behavior probes with optional paired search."""
 
 from pathlib import Path
 from typing import Annotated

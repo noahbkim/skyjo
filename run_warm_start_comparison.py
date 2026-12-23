@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Measure warm-start strength at matched amounts of new self-play.
-Promote when: The comparison becomes part of a scheduled experiment.
-"""
+"""Measure warm-start strength at matched amounts of new self-play."""
 
 import logging
 from pathlib import Path
@@ -63,10 +60,6 @@ def compare(
     return paths
 
 
-def main():
+if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     typer.run(compare)
-
-
-if __name__ == "__main__":
-    main()

@@ -57,7 +57,7 @@ def create_negative_clear_position() -> sj.Skyjo:
 
 
 def create_potential_clear_equal_position(top_card: int = sj.CARD_P10) -> sj.Skyjo:
-    """Self-play start with equal scores and a possible three-card clear."""
+    """Start self-play with a matching pair in each player's first column."""
     state = _opening(
         (sj.CARD_P10, sj.CARD_P10), (sj.CARD_P9, sj.CARD_P9), top_card, stacked=True
     )

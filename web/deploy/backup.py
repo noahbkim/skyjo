@@ -1,6 +1,4 @@
-"""Status: scheduled. Purpose: Save one consistent SQLite snapshot per UTC day.
-Promote when: A second service needs the same backup workflow.
-"""
+"""Save one consistent SQLite snapshot per UTC day."""
 
 from __future__ import annotations
 

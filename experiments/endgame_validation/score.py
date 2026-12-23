@@ -1,6 +1,4 @@
-"""Status: manual
-Purpose: Score a two-player checkpoint on the frozen exact endgame validation set.
-"""
+"""Score a two-player checkpoint on the frozen exact endgame validation set."""
 
 import gzip
 import hashlib

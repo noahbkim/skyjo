@@ -1,7 +1,4 @@
-"""Status: experimental
-Purpose: Compare frozen round-boundary valuation methods on later held-out games.
-Promote when: This becomes the standard boundary evaluator benchmark.
-"""
+"""Compare frozen round-boundary valuation methods on later held-out games (experimental)."""
 
 import os
 from pathlib import Path
@@ -37,11 +34,7 @@ def compare(
     return result
 
 
-def main() -> None:
+if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
     typer.run(compare)
-
-
-if __name__ == "__main__":
-    main()

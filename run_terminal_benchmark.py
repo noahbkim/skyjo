@@ -1,7 +1,4 @@
-"""Status: experimental
-Purpose: Compare final-action sampling to exact or independent large references.
-Promote when: Boundary evaluation is selected for integration with search.
-"""
+"""Compare final-action sampling to exact or independent large references (experimental)."""
 
 import os
 from pathlib import Path
@@ -39,11 +36,7 @@ def benchmark(
     return result
 
 
-def main() -> None:
+if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
     typer.run(benchmark)
-
-
-if __name__ == "__main__":
-    main()

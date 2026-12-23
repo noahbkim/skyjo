@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Compare ordinary run configs on a frozen replay dataset.
-Promote when: Additional orchestration belongs in skyjo.offline_comparison.
-"""
+"""Compare ordinary run configs on a frozen replay dataset."""
 
 from pathlib import Path
 from typing import Annotated
@@ -47,9 +44,5 @@ def compare(
     return result
 
 
-def main():
-    typer.run(compare)
-
-
 if __name__ == "__main__":
-    main()
+    typer.run(compare)

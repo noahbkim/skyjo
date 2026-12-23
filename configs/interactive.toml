@@ -1,4 +1,4 @@
-# Launch with: uv run skyjo play --preset configs/interactive.toml
+# uv run skyjo play --preset configs/interactive.toml
 version = 1
 # Uncomment to repeat a deal. By default each game draws a new seed.
 # seed = 0

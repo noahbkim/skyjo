@@ -59,7 +59,8 @@ and [web tests](web/README.md) for the optional components.
 
 ## Repository map
 
-- [CLI](src/skyjo/cli.py) connects play, training, comparison and reporting to the modules below.
+Start with the [CLI](src/skyjo/cli.py) to trace a command or the [architecture guide](docs/architecture.md) to understand how the layers fit together.
+
 - [Hosted game for friends](web/README.md) covers the browser table, CP13 opponent, standings, backups, and deployment.
 - `src/skyjo/engine/` owns rules and legal moves. `search/` chooses actions and
   `simulation/` plays complete games. [Search strategies](docs/search-strategies.md)

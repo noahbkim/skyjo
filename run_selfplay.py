@@ -1,8 +1,4 @@
-"""Local self-play banks, immutable snapshots, and independent learners.
-
-Status: manual
-Purpose: Produce training data and fit students from the command line.
-"""
+"""Local self-play banks, immutable snapshots, and independent learners."""
 
 import json
 import logging

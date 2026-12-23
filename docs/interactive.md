@@ -8,7 +8,8 @@ batch simulation APIs and training replay datasets retain their contracts.
 ## Play against CP13
 
 Run `uv run --locked --no-dev skyjo play` from the repository root and
-select **Play**. Direct invocation with `python -m skyjo.ui` also works. The second seat uses the bundled December 3 warm-start CP13
+select **Play**. Direct invocation with `python -m skyjo.ui` also works.
+The second seat uses the bundled December 3 warm-start CP13
 checkpoint and searches 512 iterations per decision with zero temperature and
 no root noise. Choose **Below** or **Right** for the opening reveal. On a short
 terminal, scroll inside the board pane to reach those buttons.

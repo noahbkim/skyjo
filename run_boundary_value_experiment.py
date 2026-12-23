@@ -1,7 +1,4 @@
-"""Status: experimental
-Purpose: Compare score-only boundary win prediction on recorded full games.
-Promote when: Boundary evaluation is selected for integration with search.
-"""
+"""Compare score-only boundary win prediction on recorded full games (experimental)."""
 
 import os
 from pathlib import Path
@@ -26,14 +23,10 @@ def experiment(
     return result
 
 
-def main() -> None:
+if __name__ == "__main__":
     # Configure OpenMP before importing Torch, including before provenance forks.
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
     typer.run(experiment)
-
-
-if __name__ == "__main__":
-    main()

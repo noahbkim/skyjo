@@ -1,6 +1,4 @@
-"""Status: manual
-Purpose: Score a two-player checkpoint on the frozen discard-count sweeps.
-"""
+"""Score a two-player checkpoint on the frozen discard-count sweeps."""
 
 import gzip
 import hashlib

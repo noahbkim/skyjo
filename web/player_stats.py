@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Refresh or analyze private hosted replays and report player statistics.
-Promote when: A scheduled report or the owner console needs these metrics.
-"""
+"""Refresh or analyze private hosted replays and report player statistics."""
 
 import json
 import os
