@@ -48,15 +48,14 @@ For example, compare `giveaway/natural/10`, `giveaway/matched/10` and `giveaway/
 
 ## Provenance and reuse
 
-The [manifest](manifest.json) reserves both seat orders of 2,816 deals from blocks 016–103 of the [B9 vs B3 faceoff](../../../.runs/b9-vs-b3-512-20261220/report.md). Blocks 000–015 belonged to an earlier diagnostic. We alternate which seat order supplies each trajectory. The 2,816 selected games span 19,039 rounds. The [source check](../../../experiments/scenario_validation/source.py) verifies the archive, order, checkpoints and seeds. There were no shared seeds with the 99,440-game pooled inventory or either branch study's pilot and main update schedules. This is a training holdout for those inputs. Both checkpoints helped generate the positions, and the match has been analyzed previously.
+The [manifest](manifest.json) reserves both seat orders of 2,816 deals from blocks 016–103 of the [B9 vs B3 faceoff](../../../.runs/b9-vs-b3-512-20261220/report.md). Blocks 000–015 belonged to an earlier diagnostic. We alternate which seat order supplies each trajectory. The 2,816 selected games span 19,039 rounds. The [source check](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/experiments/scenario_validation/source.py) verifies the archive, order, checkpoints and seeds. There were no shared seeds with the 99,440-game pooled inventory or either branch study's pilot and main update schedules. This is a training holdout for those inputs. Both checkpoints helped generate the positions, and the match has been analyzed previously.
 
 Reserve every listed deal, including any without a selected case. The [packaged registry](../../../src/skyjo/experiments/holdouts.json) is used by [pool construction and fitting](../../../docs/continuous-selfplay.md#reuse-competitive-games-across-runs). For other training pipelines and future checkpoints, check the training seeds against this registry. Keep edits, both seat orders and every position on a deal together.
 
 The compressed JSON lines repeat a board when it belongs to different tests. `anchor` gives the zero-based block, game within block, round and entry. `condition` distinguishes natural, intact and split rows. `anchor_rank` is the original face value. Decode with `experiments.scenario_validation.panel.decode(row["state"])`. Cards are actor-first, indexed 0–14 for −2 through 12, 15 hidden and 16 cleared. Only public state and legal actions enter prediction. `moves` on offers refers to actions **after** taking. Exact `totals` align with `legal` and hold win, tie and loss counts or signed margin sums. Divide by `assignments` for expectations. Tied follow-ups use the lowest legal index for reporting counts.
 
-Rebuild on the archive machine with a new directory. The reference digest covers uncompressed JSON lines in order.
+The [original builder](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/experiments/scenario_validation/build.py) used the private match archive. The reference digest covers uncompressed JSON lines in order.
 
 ```sh
-uv run python -m experiments.scenario_validation.build /tmp/scenarios-rebuilt
 uv run python -m pytest -q tests/test_scenario_validation.py tests/test_replay_pool.py
 ```

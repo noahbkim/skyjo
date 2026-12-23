@@ -47,8 +47,4 @@ There are 448 positions with one hidden card, 373 with two, and 181 with three. 
 
 [Positions](positions.jsonl.gz) is gzip-compressed UTF-8 JSON Lines. Each row contains the public engine `state`, source game, round, entry and deal seed, absolute acting seat, action phase, cumulative scores in actor order, hidden count, recorded action, and the legal and optimal actions. Row `i` of `outcome_counts` gives integer wins, ties and losses for `legal_actions[i]`. All rows for a board share `assignments_per_action`. The score of an action is `(2 * wins + ties) / (2 * assignments_per_action)`. The scorer gives the model only the board and legal mask. The stable content hash is the SHA-256 of the uncompressed JSON Lines in source order. [Manifest](manifest.json)
 
-On the research machine the following command rebuilds from the original verified replay histories into a new directory. The benchmark labels were independently reconstructed for all 7,842 legal-action entries. [Build code](../../../experiments/endgame_validation/build.py) · [Verification receipt](../../../.runs/diagnostics/exact-endgames-v1-20261208/verification.json)
-
-```sh
-.venv/bin/python -m experiments.endgame_validation.build /tmp/exact-endgames-v1-rebuilt
-```
+The [original builder](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/experiments/endgame_validation/build.py) used private CP13 replay histories. The benchmark labels were independently reconstructed for all 7,842 legal-action entries. [Local verification receipt](../../../.runs/diagnostics/exact-endgames-v1-20261208/verification.json)

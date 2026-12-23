@@ -37,7 +37,7 @@ The eights timeline holds the offer fixed. The opponent's board, the available f
 behavior_probes = true
 ```
 
-The default is off. When enabled, the standard and native two-player trainers evaluate the saved weights at initial, prefit, periodic, and final checkpoints. The warm-start launcher also accepts `--behavior-probes`. Look for `behavior_probes` events in `trajectory.jsonl` and `metrics/behavior-<checkpoint>.json` for the complete per-position results. The event records the optimizer step, checkpoint identity, suite fingerprint, and selected probabilities. Search runs only through the standalone command.
+The default is off. When enabled, the standard and native two-player trainers evaluate the saved weights at initial, prefit, periodic, and final checkpoints. Look for `behavior_probes` events in `trajectory.jsonl` and `metrics/behavior-<checkpoint>.json` for the complete per-position results. The event records the optimizer step, checkpoint identity, suite fingerprint, and selected probabilities. Search runs only through the standalone command.
 
 ## First baseline
 

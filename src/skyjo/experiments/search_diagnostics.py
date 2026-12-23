@@ -94,10 +94,7 @@ def selected_action(root) -> int:
 
 def _validate_traced_config(config):
     if config.replicas != 1:
-        raise ValueError(
-            "Per-iteration diagnostics require replicas=1; use "
-            "run_search_strategy_benchmark.py for replica comparisons"
-        )
+        raise ValueError("Per-iteration diagnostics require replicas=1")
 
 
 def root_snapshot(root) -> dict:

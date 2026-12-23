@@ -3,6 +3,7 @@
 import dataclasses
 import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -35,3 +36,61 @@ class NaiveQuickFinishPlayer:
         probabilities = np.zeros(sj.MASK_SIZE, dtype=np.float32)
         probabilities[sj.quick_finish_action(game_state)] = 1
         return probabilities
+
+
+@dataclasses.dataclass(frozen=True)
+class FrozenCase:
+    name: str
+    cohort: str
+    state: sj.Skyjo
+    metadata: dict
+
+
+def load_cases(
+    path: Path = Path(__file__).resolve().parents[1]
+    / "configs/benchmarks/search_positions.json",
+) -> tuple[dict, list[FrozenCase]]:
+    """Load compact public states; every included state is validated by the engine."""
+    payload = json.loads(path.read_text())
+    if (
+        payload["format"] != "skyjo.search-benchmark-fixtures"
+        or payload["version"] != 1
+    ):
+        raise ValueError("Unsupported search benchmark fixture format")
+    cases = []
+    for raw in payload["cases"]:
+        data = dict(raw["state"])
+        cards = np.asarray(data.pop("cards"), dtype=int)
+        if cards.shape != (data["players"], sj.ROW_COUNT, sj.COLUMN_COUNT):
+            raise ValueError("Fixture card layout differs from player count")
+        table = np.zeros(
+            (sj.PLAYER_COUNT, sj.ROW_COUNT, sj.COLUMN_COUNT, sj.FINGER_SIZE),
+            dtype=np.int16,
+        )
+        table[: data["players"]] = np.eye(sj.FINGER_SIZE, dtype=np.int16)[cards]
+        state = sj.Skyjo(
+            table=table,
+            **{
+                k: np.array(v, dtype=np.int16) if k in {"game", "deck"} else v
+                for k, v in data.items()
+            },
+        )
+        sj.validate(state)
+        cases.append(
+            FrozenCase(
+                raw["name"],
+                raw["cohort"],
+                state,
+                {k: v for k, v in raw.items() if k != "state"},
+            )
+        )
+    return payload["source"], cases
+
+
+def search_states():
+    """Tactical, terminal and continuing positions for search parity checks."""
+    _, cases = load_cases()
+    terminal = cases[2].state
+    continuing = dataclasses.replace(terminal, game=terminal.game.copy())
+    continuing.game[sj.GAME_SCORES : sj.GAME_SCORES + 2] = 0
+    return [cases[0].state, terminal, continuing]

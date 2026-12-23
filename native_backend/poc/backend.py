@@ -11,3 +11,12 @@ except ImportError as exc:
 
 if getattr(native, "source_digest", None) != source_digest():
     raise ImportError(f"Native backend is stale. {_BUILD_HINT}")
+
+
+def verified_source_digest() -> str:
+    """Check both Python contracts before using native search and inference."""
+    from .compatibility import require_reference_contract
+
+    require_reference_contract("search")
+    require_reference_contract("model")
+    return native.source_digest

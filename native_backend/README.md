@@ -30,7 +30,10 @@ uv run python native_backend/bench.py --variant native-all --games 2 --concurren
 (`reference`) against C++ search and inference (`native-all`). Include
 `--variant reference,native,native-all` to also measure C++ search with eager
 PyTorch inference. Pass `--checkpoint` to replace the bundled 9.9k-parameter
-model. `generate.py` writes replay shards. Both commands default to `.runs/`.
+model. Use `--save-replay` for benchmark output. For training, use
+[`run_selfplay.py generate --backend native`](../docs/continuous-selfplay.md).
+It writes a recoverable replay bank. The [old parallel exporter](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/native_backend/generate.py)
+wrote separate benchmark arrays that the bank cannot read.
 
 For a continuation, run `uv run python native_backend/run_native_training.py
 --prepare-only CONFIG RUNS_DIR AUDIT_DIR` to record the checkpoint and replay

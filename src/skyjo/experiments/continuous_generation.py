@@ -429,9 +429,9 @@ def generate(
             },
         )
         if backend == "native":
-            from skyjo.experiments.warm_start import native_backend
+            from native_backend.poc.backend import verified_source_digest
 
-            config["native_source_sha256"] = native_backend()["source_sha256"]
+            config["native_source_sha256"] = verified_source_digest()
         selfplay_bank.initialize_bank(bank, config)
         execution = recipe["execution"]
         return _run(

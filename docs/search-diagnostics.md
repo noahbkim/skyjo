@@ -42,9 +42,8 @@ are never overwritten. The checkpoint must match every case's player count.
 Method tables accept single-tree `SearchConfig` settings, plus an optional
 `boundary_checkpoint` relative to the plan. Unspecified fields use the current
 search defaults, recorded in full in each trial. Per-iteration tracing requires
-`replicas = 1`; replica settings are rejected explicitly. Use the
-[search strategy benchmark](search-benchmarks.md) for independent-replica and
-exact-endgame comparisons. The standard plan disables
+`replicas = 1`. The [frozen search checks](search-benchmarks.md) describe the
+historical replica sweep and exact-endgame controls. The standard plan disables
 symmetry merging to hold the partition fixed across budgets. If enabled, the
 engine starts with grouping when the root is safe and retries without grouping
 if an explored path reaches recycling risk. Inspect

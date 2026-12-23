@@ -153,48 +153,16 @@ Follow a new run with `tail -f <run-directory>/activity.log`. The trainer writes
 game statistics after self-play, loss metrics after fitting, and tactical checks
 after validation. During generation it reports an ETA after five minutes and
 then hourly. For a multi-stage experiment, pass the same `--activity-log PATH`
-to the training and checkpoint-comparison commands. The warm-start recipe does
-this automatically and writes all stages to its experiment directory.
+to the training and checkpoint-comparison commands.
 
 To fit a fresh model on existing replay before self-play, set
-`replay.initial_dataset` and `training.prefit_steps`. Use
-`uv run python run_warm_start.py plan` for a read-only preview of the historical
-CP26→CP37 comparison. On explicit launch, `historical` trains only the 204k
-student and evaluates it against saved 99k checkpoints. It requires the built
-[native backend](../native_backend/README.md), the original CP26 replay archive
-and receipts, `zstd`, and the recorded 99k run through CP37.
-
-During prefit, the student samples with replacement from the 4,194,304
-positions in the CP26 replay. Its budget matches the 92 million draws from
-24.9 million archived positions in the Go study, rounded to the nearest batch
-of 256. This gives 60,535 updates and 15,496,960 draws, or 3.695 draws per
-archived position on average. [Go pretraining procedure](https://arxiv.org/html/2406.12843v3#A6.SS4)
-
-After all training finishes, the runner evaluates five prefit checkpoints
-against frozen 99k CP26. They cover 8,192, 16,384, 27,393, 40,960 and 60,535
-optimizer updates (about 0.5, 1, 1.67, 2.5 and 3.695 draws per archived
-position). The last snapshot also serves as student generation 0.
-
-Online training uses a replay ratio of 8 per newly generated position for
-11 generations of 2,048 games. At generations 1, 3, 5, 8 and 11, the student
-plays frozen CP26, its previous evaluated checkpoint and the 99k checkpoint at
-the same number of added games (CP27, CP29, CP31, CP34 and CP37). Each of
-those historical checkpoints also plays CP26 so the report can show both
-trajectories against a common opponent.
-
-The complete panel has 25 matchups and 3,200 full games. Each matchup uses
-the same 64 seeds with swapped seats, search 512 per side, zero temperature
-and no root noise. The report includes paired 95% intervals and elapsed
-training times. Rerunning the same plan reuses completed matches.
-The compressed input stays intact. The trainer releases its temporary 8.42 GiB
-extraction before saving the student's replay. Allow about 20 GiB free.
-
-The historical experiment's output defaults to `.runs/cp26-to-cp37-warm-start`.
-Its strength report is `comparison/historical-trajectory.md`. The future
-launch command from a clean checkout is `uv run python run_warm_start.py historical`.
-Add `--allow-dirty` to record a run from a modified checkout. For the older
-experiment that starts **after** CP37 and generates new teacher games, use
-`cp37-plan` to preview, or `student` or `paired` to launch.
+`replay.initial_dataset` and `training.prefit_steps`. Set
+`training.prefit_checkpoint_steps` to save intermediate weights.
+Use `uv run python run_warm_start_comparison.py --help` to compare saved
+milestones at equal amounts of new self-play. See the
+[warm-start findings](experiment-index/training.md) and the
+[original CP26 and CP37 recipes](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/src/skyjo/experiments/warm_start.py)
+for the historical budgets and private replay inputs.
 
 For a weights-only restart, set `bootstrap_checkpoint` instead of
 `initial_checkpoint`. This copies compatible model weights, permits changing

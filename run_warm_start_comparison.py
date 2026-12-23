@@ -43,9 +43,9 @@ def compare(
     ] = None,
 ) -> list[Path]:
     if backend == "native":
-        from skyjo.experiments.warm_start import native_backend
+        from native_backend.poc.backend import verified_source_digest
 
-        native_backend()
+        verified_source_digest()
     paths = compare_milestones(
         student_run=student_run,
         control_run=control_run,
