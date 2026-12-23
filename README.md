@@ -36,11 +36,15 @@ uv run pytest
 The smoke recipe plays two games, fits the model and saves a checkpoint and
 replay under `.runs/`. Use a clean commit for a recorded research run.
 
+To compare what checkpoints do on the same boards, run the
+[behavior probes](docs/behavior-probes.md). They cover pair building and abandonment,
+opening flips, score sensitivity, and which drawn cards a model keeps.
+
 ## Repository map
 
 - `src/skyjo/engine/` owns rules and legal moves. `search/` chooses actions and
   `simulation/` plays complete games. [Search strategies](docs/search-strategies.md)
 - `src/skyjo/learning/` builds targets, stores replay and fits models.
-  `experiments/` runs training and checkpoint comparisons. [Recipes](configs/) · [Experiments](docs/experiments.md)
+  `experiments/` runs training and checkpoint comparisons. [Experiment index](docs/experiment-index/README.md) · [Commands](docs/experiments.md#common-experiment-tasks) · [Recipes](configs/)
 - `native_backend/` holds the C++ implementation and its Python adapters.
   `src/skyjo2/` is the separate prototype.

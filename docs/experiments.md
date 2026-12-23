@@ -1,7 +1,11 @@
 # Experiments and findings
 
+For previous results and open questions, start with the [experiment index](experiment-index/README.md).
 Use [example configurations](../configs/) and CLI `--help` for execution details.
-Keep new findings and JSON evidence beside the local run under `.runs/`.
+Keep the detailed report and JSON evidence beside the local run under `.runs/`.
+
+For independent local generation, reusable teacher snapshots, and automatic
+student fits, see [Continuous local self-play](continuous-selfplay.md).
 
 ## Common experiment tasks
 
@@ -16,6 +20,9 @@ recorded artifacts as inputs when answering questions about an existing run.
 | Summarize a saved matchup | `report_experiments.py match RUN_DIR/comparison.json` | Wins, ties, score margin, and a paired win-credit interval |
 | Play a new matchup | `run_checkpoint_comparison.py --control A.pth --variant B.pth` | Swapped-seat games and a comparison report |
 | Compare fits on fixed replay | `run_offline_comparison.py --dataset DATASET --config A.toml --config B.toml` | Game-disjoint validation metrics for each fit |
+| Test sensitivity to discard counts | `-m experiments.discard_validation.score CHECKPOINT OUTPUT.json [--grid] [--search]` | Policy and value across the [integer-count grid](../data/validation/discard-counts-v2/README.md) or the default [four-level panel](../data/validation/discard-counts-v1/README.md) |
+| Score a checkpoint on exact held-out endgames | `-m experiments.endgame_validation.score CHECKPOINT OUTPUT.json [--visits N]` | Raw and searched full-game credit lost on [the frozen validation set](../data/validation/exact-endgames-v1/README.md), with 512 visits by default |
+| Check round and game endings, clears and giveaways | `-m experiments.scenario_validation.score CHECKPOINT OUTPUT.json` | Policy accuracy, regret and response to threatened clears by rank on [reserved faceoff deals](../data/validation/scenarios-v1/README.md) |
 
 `status` looks for receipts in the direct children of `.runs/` and orders them
 by file modification time. Pass a nested run directory or its status file
@@ -45,6 +52,14 @@ generation or comparison command, then pass its saved output to the reporting
 command. Keep the experiment question, selected input paths, and interpretation
 beside the run. When another run needs the same calculation, put it in an
 importable module and check it against a saved result from the first run.
+
+## Recording a finding
+
+Give each study one dated bullet on the matching [index topic](experiment-index/README.md). Use the checkpoint or recipe name and the question someone will search for. Keep the headline, finding, and source link on one line so a text search returns the whole answer. See the [CP15 baseline and teacher comparisons](experiment-index/auxiliaries.md#do-extra-targets-improve-playing-strength) for completed and stopped examples.
+
+An open entry gives the comparator, planned endpoint, recorded stage, and links to the plan and available status receipt. A closed entry gives the measured result, sample size and uncertainty where applicable, and the takeaway or open question. Give the completed count for a stopped run. Index one-off diagnostics when writing up the measurement, even if they have no status file.
+
+The existing run README or final report is the long version. Lead it with why the study was run and what it found, then link the protocol, measurements, and replay when available. The [project skill](../.agents/skills/record-skyjo-experiment/SKILL.md) covers milestone updates, background handoffs, and closing entries from verified results.
 
 ## Shared and local configurations
 
@@ -110,6 +125,30 @@ supports claims only about its completed measurements.
 
 ## Continuation and recording
 
+Full-game checkpoint comparisons with at least one search player save a reusable
+training snapshot. Its path is in the report's `training_snapshot` field.
+The default checkpoint comparison CLI writes `faceoff-replay/snapshot.json`
+inside the run directory. Pass `--no-capture-training` to record scores only.
+The suite and warm-start comparison runners write a separate replay beside each
+match report. First-round comparisons and games between two policy-only players
+produce score reports.
+
+The history retains both players' moves and acting policies. Each search player's
+turn contributes a training row with a separate policy target derived from root
+visits at temperature one. A policy-only opponent's turns stay in the history
+and are skipped when building training rows. The visit target is also
+used when the player's usual target setting is legacy or completed-Q. The bank
+records the original search settings and which checkpoint played each seat.
+The win target uses the actual outcome, with half credit for ties. Keep both
+seat-swapped games together when splitting by deal and use fresh deals to
+evaluate later students. Combine competitive matchups and strong self-play
+checkpoints into one frozen training set with the [replay pool command](continuous-selfplay.md#reuse-competitive-games-across-runs).
+
+For a custom full-game face-off, pass a dedicated `capture_dir` to the Python
+or native `evaluate_checkpoints` call and retain the returned `training_snapshot`
+path. Use a separate directory for each matchup. The snapshot includes the game
+histories for deriving later auxiliary labels.
+
 Follow a new run with `tail -f <run-directory>/activity.log`. The trainer writes
 game statistics after self-play, loss metrics after fitting, and tactical checks
 after validation. During generation it reports an ETA after five minutes and
@@ -118,10 +157,44 @@ to the training and checkpoint-comparison commands. The warm-start recipe does
 this automatically and writes all stages to its experiment directory.
 
 To fit a fresh model on existing replay before self-play, set
-`replay.initial_dataset` and `training.prefit_steps`. The CP37 comparison
-requires a built [native backend](../native_backend/README.md) and the archived
-teacher checkpoint, replay, resolved config and hash receipt. Run
-`uv run python run_warm_start.py plan` to inspect the inputs and budget.
+`replay.initial_dataset` and `training.prefit_steps`. Use
+`uv run python run_warm_start.py plan` for a read-only preview of the historical
+CP26→CP37 comparison. On explicit launch, `historical` trains only the 204k
+student and evaluates it against saved 99k checkpoints. It requires the built
+[native backend](../native_backend/README.md), the original CP26 replay archive
+and receipts, `zstd`, and the recorded 99k run through CP37.
+
+During prefit, the student samples with replacement from the 4,194,304
+positions in the CP26 replay. Its budget matches the 92 million draws from
+24.9 million archived positions in the Go study, rounded to the nearest batch
+of 256. This gives 60,535 updates and 15,496,960 draws, or 3.695 draws per
+archived position on average. [Go pretraining procedure](https://arxiv.org/html/2406.12843v3#A6.SS4)
+
+After all training finishes, the runner evaluates five prefit checkpoints
+against frozen 99k CP26. They cover 8,192, 16,384, 27,393, 40,960 and 60,535
+optimizer updates (about 0.5, 1, 1.67, 2.5 and 3.695 draws per archived
+position). The last snapshot also serves as student generation 0.
+
+Online training uses a replay ratio of 8 per newly generated position for
+11 generations of 2,048 games. At generations 1, 3, 5, 8 and 11, the student
+plays frozen CP26, its previous evaluated checkpoint and the 99k checkpoint at
+the same number of added games (CP27, CP29, CP31, CP34 and CP37). Each of
+those historical checkpoints also plays CP26 so the report can show both
+trajectories against a common opponent.
+
+The complete panel has 25 matchups and 3,200 full games. Each matchup uses
+the same 64 seeds with swapped seats, search 512 per side, zero temperature
+and no root noise. The report includes paired 95% intervals and elapsed
+training times. Rerunning the same plan reuses completed matches.
+The compressed input stays intact. The trainer releases its temporary 8.42 GiB
+extraction before saving the student's replay. Allow about 20 GiB free.
+
+The historical experiment's output defaults to `.runs/cp26-to-cp37-warm-start`.
+Its strength report is `comparison/historical-trajectory.md`. The future
+launch command from a clean checkout is `uv run python run_warm_start.py historical`.
+Add `--allow-dirty` to record a run from a modified checkout. For the older
+experiment that starts **after** CP37 and generates new teacher games, use
+`cp37-plan` to preview, or `student` or `paired` to launch.
 
 For a weights-only restart, set `bootstrap_checkpoint` instead of
 `initial_checkpoint`. This copies compatible model weights, permits changing
@@ -175,6 +248,8 @@ that predate direct activity logging, `watch_training.py RUN_DIR --follow`
 can reconstruct the journal from their published artifacts.
 
 ## Findings
+
+The [experiment index](experiment-index/README.md) brings the local studies and these topic reviews together.
 
 - [Score learning](findings/score-learning.md)
 - [Training progress and replay](findings/training-progress.md)
