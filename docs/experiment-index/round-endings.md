@@ -1,5 +1,7 @@
 # Round endings and value
 
+Links into `.runs/` point to local research files. The [experiment index](README.md) summarizes the findings available in this checkout.
+
 ## When is it better to close the round?
 
 - 2026-12-13 · **Closing versus waiting in randomized CP15–26 self-play.** In 49,984 games only 30,049 of 1,625,623 voluntary placements gave each choice at least 20% probability. Closing once cost 0.94 round-margin points [0.54, 1.34] but changed adjusted win credit by +0.05 pp [−0.61, +0.70]. The frozen CP15 forecast attributed +0.75 pp to who starts next. Test specific alternatives on clean boards before changing the closing policy. [Replay, starter and cost](../../.runs/diagnostics/close-or-wait-20261213/report.md) · [Measurements](../../.runs/diagnostics/close-or-wait-20261213/results.json)

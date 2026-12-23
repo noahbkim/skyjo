@@ -1,5 +1,7 @@
 # Auxiliary objectives and game data
 
+Links into `.runs/` point to local research files. The [experiment index](README.md) summarizes the findings available in this checkout.
+
 ## Do extra targets improve playing strength?
 
 - 2026-12-07 · **Online full-auxiliary CP15 vs the original CP13 teacher.** Stopped after 6,016 of 8,192 scored games. CP15 earned 50.76% [49.53, 52.01]. This is a partial comparison against the starting player. [Match](../../.runs/cp15-full-aux-vs-cp13-20261207/arena/report.md) · [Stop receipt](../../.runs/cp15-full-aux-vs-cp13-20261207/status.json)

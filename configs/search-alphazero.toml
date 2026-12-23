@@ -1,4 +1,4 @@
-# Contestant settings for run_checkpoint_comparison.py --variant-settings.
+# Contestant settings for skyjo compare --variant-settings.
 # The checkpoint is supplied separately. Noise is disabled for evaluation;
 # enable dirichlet_epsilon and optionally dirichlet_alpha for self-play.
 mode = "search"

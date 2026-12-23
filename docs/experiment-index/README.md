@@ -13,4 +13,4 @@ From the repo root, `rg -in -g '!README.md' 'settlement sweep' docs/experiment-i
 
 Win credit includes half a win for a tie. Bracketed win-credit intervals are paired 95% intervals for the evaluated players.
 
-Evidence links under `.runs/` open detailed reports on the research machine. For historical context, see the [research overview](../../.runs/research-notes/2026-11-24-research-overview.md). For the latest recorded progress, use the [status command](../experiments.md#common-experiment-tasks). [How to record a finding](../experiments.md#recording-a-finding)
+The findings are part of the repository. Evidence links under `.runs/` refer to private files on the research machine and will not open in a fresh checkout. For public evidence and methods, see [topic reviews](../experiments.md#findings). For historical context, see the [research overview](../../.runs/research-notes/2026-11-24-research-overview.md). For the latest recorded progress, use the [status command](../experiments.md#common-experiment-tasks). [How to record a finding](../experiments.md#recording-a-finding)

@@ -1,5 +1,7 @@
 # Search, behavior, and throughput
 
+Links into `.runs/` point to local research files. The [experiment index](README.md) summarizes the findings available in this checkout.
+
 ## How well does policy handle held-out endings and tactical clears?
 
 - 2026-12-22 · **Exact endings, own clears and opponent giveaways by rank.** On 563 consequential final placements, B3 achieved 83.66% greedy accuracy vs 83.30% for B9 (B9 − B3 −0.36 pp [−2.13, 1.42]). B3 cleared 97.59% [97.05, 98.13] of 3,072 drawn opportunities. On 256 matched anchors B3 replaced a ten 66.80 pp less often [60.94, 72.27] with the opponent's pair intact. It kept twos under both conditions. Use the 35,728-case set to separate exact accuracy from tactical preferences. [Dataset and scorer](../../data/validation/scenarios-v1/README.md) · [Report](../../.runs/diagnostics/heldout-scenarios-20261222/report.md) · [Verification](../../.runs/diagnostics/heldout-scenarios-20261222/verification.json)

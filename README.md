@@ -10,7 +10,7 @@ From the repository root, launch the terminal game with uv. It sets up Python 3.
 and the game dependencies on the first run. [Install uv](https://docs.astral.sh/uv/)
 
 ```sh
-uv run --locked --no-dev python -m skyjo.ui
+uv run --locked --no-dev skyjo play
 ```
 
 Press **Enter** on **Play** for a two-player game against CP13, the bundled
@@ -25,23 +25,41 @@ moves while the game continues, **L** to return to the live board, and
 deal, enter the seed from the table header on the setup screen.
 [Game rules](RULES.md) · [Controls and model results](docs/interactive.md)
 
-## Train and test
+## Train a model and compare checkpoints
+
+Run `uv run skyjo --help` for all five commands. The following example
+uses a clean Git checkout and an empty `.runs/demo/` directory. The smoke
+recipe plays two games, fits the model and saves its initial and final
+weights. Compare them on the same deal with the seats swapped.
 
 ```sh
 uv sync --locked --group dev
-uv run python distributed_main.py --config configs/smoke.toml --allow-dirty
-uv run pytest
+uv run skyjo train --config configs/smoke.toml --runs-dir .runs/demo
+uv run skyjo compare \
+  --control .runs/demo/*/checkpoints/checkpoint_000000.pth \
+  --variant .runs/demo/*/checkpoints/checkpoint_000001.pth \
+  --iterations 1 --seed-count 1 --runs-dir .runs/demo
+uv run skyjo status --root .runs/demo --json
+uv run skyjo match .runs/demo/*/comparison.json
 ```
 
-The smoke recipe plays two games, fits the model and saves a checkpoint and
-replay under `.runs/`. Use a clean commit for a recorded research run.
+This checks the pipeline. One deal gives too little evidence to judge
+playing strength. For larger runs, pass exact checkpoint paths and increase
+`--seed-count` and `--iterations`. The comparison saves each game and its
+training targets alongside the report. Use `--no-capture-training` to skip
+the replay. [Experiment commands](docs/experiments.md#common-experiment-tasks)
+· [Behavior probes](docs/behavior-probes.md)
 
-To compare what checkpoints do on the same boards, run the
-[behavior probes](docs/behavior-probes.md). They cover pair building and abandonment,
-opening flips, score sensitivity, and which drawn cards a model keeps.
+Training and comparison record the Git revision and `uv.lock` from the
+checkout that provided the code. Use `--allow-dirty` for development runs.
+Play and reporting also work from an installed package.
+
+Run `uv run pytest` for the Python suite. See the [native build and tests](native_backend/README.md)
+and [web tests](web/README.md) for the optional components.
 
 ## Repository map
 
+- [CLI](src/skyjo/cli.py) connects play, training, comparison and reporting to the modules below.
 - [Hosted game for friends](web/README.md) covers the browser table, CP13 opponent, standings, backups, and deployment.
 - `src/skyjo/engine/` owns rules and legal moves. `search/` chooses actions and
   `simulation/` plays complete games. [Search strategies](docs/search-strategies.md)

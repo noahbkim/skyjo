@@ -11,8 +11,7 @@ are preserved alongside the [findings](findings/search-budget.md) in Git history
 (zero-based recording frames 53 and 112), the 17 previously frozen exact endgames,
 and eight previously frozen replay controls stratified by phase and hidden-card
 count. Each state is self-contained. Provenance includes recording, checkpoint,
-and previous fixture hashes. The checkpoint remains a local input and its digest
-must match the recorded iteration 119 checkpoint.
+and previous fixture hashes. The historical sweep required the iteration 119 checkpoint. The checks above use only public board states and recorded decisions.
 
 The GIVE → TAKE transitions are deterministic. The opponent's last replacement
 reveals a hidden card, but always clears the visible 9/9/? or 12/12/? column. The
@@ -28,6 +27,8 @@ only describe distributions, values, work, and timing; this small stratified
 sample cannot establish population-level playing strength.
 
 ## Learned/uniform priors and visit/Q selection
+
+Set `SEARCH_CHECKPOINT` to a two-player checkpoint for the following comparisons.
 
 `configs/benchmarks/clearing-alphazero.toml` compares four methods using the
 existing position-diagnostic runner: learned or uniform group priors, each with
@@ -54,7 +55,7 @@ Four matching contestant files live in `configs/search-strategies/`. To isolate
 visit-versus-Q acting with the same frozen model and 256 visits:
 
 ```sh
-uv run python run_checkpoint_comparison.py \
+uv run skyjo compare \
   --control "$SEARCH_CHECKPOINT" \
   --control-settings configs/search-strategies/alphazero.toml \
   --variant-settings configs/search-strategies/alphazero-q.toml \

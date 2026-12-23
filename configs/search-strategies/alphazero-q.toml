@@ -1,4 +1,4 @@
-# Frozen-checkpoint contestant for run_checkpoint_comparison.py.
+# Frozen-checkpoint contestant for skyjo compare.
 mode = "search"
 iterations = 256
 temperature = 0.0

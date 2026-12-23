@@ -1,5 +1,7 @@
 # Training, capacity, and replay
 
+Links into `.runs/` point to local research files. The [experiment index](README.md) summarizes the findings available in this checkout.
+
 ## Warm starts and model size
 
 - 2026-12-10 · **1M full-auxiliary student on pooled CP13–CP26 search targets.** Stopped at the user’s request to focus on the depth match. The user stopped the registered CP26 matchup at 1,728 of 2,048 deals (3,456 games). The student earned 51.29% observed win credit [49.70, 52.91] and 51.55% after averaging round-ending reveals [50.13, 53.00]. These intervals describe the stopped sample. The clearest advantage came in openings, where the student won rounds more often by 3.47 percentage points [1.05, 5.91] and saved 0.507 charged points per round [0.118, 0.902]. The registered original-CP13 comparison stopped in its first block with zero published games out of 2,048 planned pairs. Both earlier morning panels completed. [Round and holdout analysis](../../.runs/wide1m-pooled-cp13-cp26-20261210/round-analysis/report.md) · [CP26 stop receipt](../../.runs/wide1m-pooled-cp13-cp26-20261210/arena/cp26/stop.json) · [Partial CP26 results](../../.runs/wide1m-pooled-cp13-cp26-20261210/arena/cp26/results.json) · [Study](../../.runs/wide1m-pooled-cp13-cp26-20261210/README.md) · [Run receipt](../../.runs/wide1m-pooled-cp13-cp26-20261210/status.json)

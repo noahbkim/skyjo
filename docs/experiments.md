@@ -9,20 +9,26 @@ student fits, see [Continuous local self-play](continuous-selfplay.md).
 
 ## Common experiment tasks
 
-Run these commands from the repository root with `uv run python`. Use the
-recorded artifacts as inputs when answering questions about an existing run.
+Run these commands from the repository root with `uv run`. Use
+`uv run skyjo --help` for the main workflows. Training and comparison
+record the source revision and lockfile, so run them from an editable
+checkout. Use the saved artifacts when reviewing an existing run.
 
 | Task | Command | What you get |
 | --- | --- | --- |
-| Find recently updated runs | `report_experiments.py status --limit 5` | Recorded state, stage, progress, and source file |
-| Check a particular experiment | `report_experiments.py status RUN_DIR --json` | A small JSON record for each selected run |
-| Review fitting and throughput | `report_training.py RUN_DIR` | Recent iterations from the training trajectory |
-| Summarize a saved matchup | `report_experiments.py match RUN_DIR/comparison.json` | Wins, ties, score margin, and a paired win-credit interval |
-| Play a new matchup | `run_checkpoint_comparison.py --control A.pth --variant B.pth` | Swapped-seat games and a comparison report |
-| Compare fits on fixed replay | `run_offline_comparison.py --dataset DATASET --config A.toml --config B.toml` | Game-disjoint validation metrics for each fit |
-| Test sensitivity to discard counts | `-m experiments.discard_validation.score CHECKPOINT OUTPUT.json [--grid] [--search]` | Policy and value across the [integer-count grid](../data/validation/discard-counts-v2/README.md) or the default [four-level panel](../data/validation/discard-counts-v1/README.md) |
-| Score a checkpoint on exact held-out endgames | `-m experiments.endgame_validation.score CHECKPOINT OUTPUT.json [--visits N]` | Raw and searched full-game credit lost on [the frozen validation set](../data/validation/exact-endgames-v1/README.md), with 512 visits by default |
-| Check round and game endings, clears and giveaways | `-m experiments.scenario_validation.score CHECKPOINT OUTPUT.json` | Policy accuracy, regret and response to threatened clears by rank on [reserved faceoff deals](../data/validation/scenarios-v1/README.md) |
+| Train a model | `skyjo train --config configs/smoke.toml` | Checkpoints, replay and metrics for a two-game smoke test |
+| Find recently updated runs | `skyjo status --limit 5` | Recorded state, stage, progress, and source file |
+| Check a particular experiment | `skyjo status RUN_DIR --json` | A small JSON record for each selected run |
+| Review fitting and throughput | `python report_training.py RUN_DIR` | Recent iterations from the training trajectory |
+| Summarize a saved matchup | `skyjo match RUN_DIR/comparison.json` | Wins, ties, score margin, and a paired win-credit interval |
+| Play a new matchup | `skyjo compare --control A.pth --variant B.pth` | Swapped-seat games and a comparison report |
+| Compare fits on fixed replay | `python run_offline_comparison.py --dataset DATASET --config A.toml --config B.toml` | Game-disjoint validation metrics for each fit |
+| Test sensitivity to discard counts | `python -m experiments.discard_validation.score CHECKPOINT OUTPUT.json [--grid] [--search]` | Policy and value across the [integer-count grid](../data/validation/discard-counts-v2/README.md) or the default [four-level panel](../data/validation/discard-counts-v1/README.md) |
+| Score a checkpoint on exact held-out endgames | `python -m experiments.endgame_validation.score CHECKPOINT OUTPUT.json [--visits N]` | Raw and searched full-game credit lost on [the frozen validation set](../data/validation/exact-endgames-v1/README.md), with 512 visits by default |
+| Check round and game endings, clears and giveaways | `python -m experiments.scenario_validation.score CHECKPOINT OUTPUT.json` | Policy accuracy, regret and response to threatened clears by rank on [reserved faceoff deals](../data/validation/scenarios-v1/README.md) |
+
+The older `python report_experiments.py status` and `match` commands call
+the same reporting functions as `skyjo status` and `skyjo match`.
 
 `status` looks for receipts in the direct children of `.runs/` and orders them
 by file modification time. Pass a nested run directory or its status file
@@ -35,7 +41,7 @@ from the four completed files in its directory.
 
 ```sh
 blocks=.runs/cp13-vs-full-aux-20261206/matches/s1
-uv run python report_experiments.py match "$blocks"/block-*.json --json
+uv run skyjo match "$blocks"/block-*.json --json
 ```
 
 The report uses 10,000 bootstrap draws of whole seat-swapped deals for its
@@ -74,7 +80,7 @@ extends = "../baseline.toml"
 workers = 8
 ```
 
-Pass that file to `distributed_main.py --config`. Inherited files and artifact
+Pass that file to `skyjo train --config`. Inherited files and artifact
 paths resolve relative to the file declaring them. Run records preserve the
 settings and source configs, including local overrides. Promote reusable changes
 back into the shared recipe.
