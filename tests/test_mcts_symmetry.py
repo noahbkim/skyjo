@@ -2,46 +2,11 @@
 
 import numpy as np
 import pytest
-from test_action_symmetry import RECYCLING_BOARD, board_state, with_slack
+from helpers import RECYCLING_BOARD, FixedEvaluator, board_state, with_slack
 
 from skyjo.engine import game as sj
 from skyjo.search import mcts
-from skyjo.search.evaluator import Prediction
 from skyjo.search.player import SearchPlayer
-
-
-class FixedEvaluator:
-    def __init__(self, first_action=None, force_draw_path=False):
-        self.states = []
-        self.first_action = first_action
-        self.force_draw_path = force_draw_path
-
-    def evaluate(self, states):
-        predictions = []
-        for state in states:
-            self.states.append(state)
-            policy = sj.actions(state).astype(np.float32)
-            if self.first_action is not None and len(self.states) == 1:
-                policy.fill(0)
-                policy[self.first_action] = 1
-            elif self.force_draw_path:
-                action = (
-                    sj.MASK_DRAW
-                    if sj.get_action(state) == sj.ACTION_DRAW_OR_TAKE
-                    else sj.MASK_REPLACE + 1
-                )
-                assert policy[action]
-                policy.fill(0)
-                policy[action] = 1
-            else:
-                policy *= np.arange(1, sj.MASK_SIZE + 1, dtype=np.float32)
-            predictions.append(
-                Prediction(
-                    np.full(state.players, 1 / state.players, dtype=np.float32),
-                    policy / policy.sum(),
-                )
-            )
-        return predictions
 
 
 def decision_nodes(root):

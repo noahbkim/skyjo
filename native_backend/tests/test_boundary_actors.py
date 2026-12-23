@@ -1,13 +1,12 @@
 """A frozen head follows its board's worker or seat through normal actor setup."""
 
-import sys
 from dataclasses import replace
 
 import numpy as np
 import pytest
 import torch
-from poc import evaluation, matches
 
+from native_backend.poc import evaluation, matches
 from skyjo.experiments import contestants, continuous_generation, runs
 from skyjo.experiments.evaluation import EvaluationConfig
 from skyjo.learning import checkpoint
@@ -53,11 +52,7 @@ class ActorReady(Exception):
 def test_continuous_actor_uses_selected_frozen_head(
     tmp_path, heads, monkeypatch, backend, override
 ):
-    from poc import training
-
-    # The native test suite imports the extension as poc._native; share that
-    # worker module with the application entry point to avoid two pybind loads.
-    monkeypatch.setitem(sys.modules, "native_backend.poc.training", training)
+    from native_backend.poc import training
 
     bundle, standalone = heads
     bank = tmp_path / "bank"

@@ -2,76 +2,15 @@
 
 from __future__ import annotations
 
-import dataclasses
 from collections import defaultdict
 from fractions import Fraction
 
 import numpy as np
 import pytest
+from helpers import RECYCLING_BOARD, board_state, with_slack
 
 from skyjo.engine import game as sj
 from skyjo.search import symmetry
-
-SYMMETRIC_BOARD = (("H", 1, "H", "H"), ("H", "H", "H", 3), (1, "H", 2, 4))
-RECYCLING_BOARD = (("H", 1, "H", "X"), (1, "H", 2, "X"), (1, 1, 3, "X"))
-
-
-def board_state(
-    board=SYMMETRIC_BOARD,
-    *,
-    phase=sj.ACTION_FLIP_OR_REPLACE,
-    players=2,
-    top=0,
-    countdown=None,
-    opponents_cleared=False,
-    deck_counts=None,
-):
-    """Build a conserved state; numeric entries are card values, H/X are markers."""
-    state = sj.new(players=players, top=top + 2)
-    state.game[sj.GAME_ACTION : sj.GAME_ACTION + sj.ACTION_SIZE] = 0
-    state.game[sj.GAME_ACTION + phase] = 1
-    state.table[:players] = 0
-    for player in range(players):
-        for row in range(sj.ROW_COUNT):
-            for column in range(sj.COLUMN_COUNT):
-                value = "X" if player and opponents_cleared else board[row][column]
-                if value == "H":
-                    finger = sj.FINGER_HIDDEN
-                elif value == "X":
-                    finger = sj.FINGER_CLEARED
-                else:
-                    finger = value + 2
-                state.table[player, row, column, finger] = 1
-                if finger < sj.CARD_SIZE:
-                    state.deck[finger] -= 1
-    if deck_counts is not None:
-        kept = np.zeros_like(state.deck)
-        for value, count in deck_counts.items():
-            kept[value + 2] = count
-        assert np.all(kept <= state.deck)
-        state.game[sj.GAME_DISCARDS : sj.GAME_DISCARDS + sj.CARD_SIZE] = (
-            state.deck - kept
-        )
-        state.deck[:] = kept
-    state = dataclasses.replace(state, countdown=countdown)
-    assert sj.validate(state)
-    return state
-
-
-def with_slack(state, slack):
-    """Move cards into discards until unseen minus hidden equals the given slack."""
-    remaining = int(state.table[: state.players, :, :, sj.FINGER_HIDDEN].sum()) + slack
-    deck = np.zeros_like(state.deck)
-    for card, count in enumerate(state.deck):
-        kept = min(remaining, int(count))
-        deck[card] = kept
-        remaining -= kept
-    assert remaining == 0
-    game = state.game.copy()
-    game[sj.GAME_DISCARDS : sj.GAME_DISCARDS + sj.CARD_SIZE] += state.deck - deck
-    result = dataclasses.replace(state, deck=deck, game=game)
-    assert sj.validate(result)
-    return result
 
 
 def test_legal_groups_partition_actions_by_target_and_complete_column_context():

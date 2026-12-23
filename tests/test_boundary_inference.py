@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 import torch
-from test_full_game import completed_round
+from helpers import completed_round
 
 from skyjo.learning.boundary_inference import (
     load_boundary_model,

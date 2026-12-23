@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 import numpy as np
-from test_mcts_core import UniformEvaluator
+from helpers import UniformEvaluator
 
 from skyjo.engine import game as sj
 from skyjo.search import mcts

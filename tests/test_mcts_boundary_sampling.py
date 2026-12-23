@@ -4,7 +4,7 @@ import dataclasses
 
 import numpy as np
 import pytest
-from test_full_game import completed_round
+from helpers import completed_round
 
 from skyjo.engine import game as sj
 from skyjo.learning.boundary_inference import ScoreBoundaryEvaluator

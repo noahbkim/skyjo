@@ -2,8 +2,7 @@
 
 import numpy as np
 import pytest
-from helpers import result_digest, search_states
-from test_mcts_symmetry import FixedEvaluator
+from helpers import FixedEvaluator, result_digest, search_states
 
 from skyjo.search import runner
 from skyjo.search.batching import EvaluationRequest, evaluate_concurrently

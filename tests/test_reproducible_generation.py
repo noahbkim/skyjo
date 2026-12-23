@@ -7,8 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from test_full_game import completed_round
-from test_mcts_symmetry import FixedEvaluator
+from helpers import FixedEvaluator, completed_round
 
 from skyjo.engine import game as sj
 from skyjo.experiments import generation, selfplay_training

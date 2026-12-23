@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from poc.inference import InferenceBackend
+
+from native_backend.poc.inference import InferenceBackend
 
 
 def launch(
@@ -25,10 +26,13 @@ def launch(
 
     Repeat the command without --prepare-only to start the audited continuation.
     """
-    from poc.backend import native
-    from poc.continuation_audit import prepare_receipt, restore_gate, write
-    from poc.training import native_actors
-
+    from native_backend.poc.backend import native
+    from native_backend.poc.continuation_audit import (
+        prepare_receipt,
+        restore_gate,
+        write,
+    )
+    from native_backend.poc.training import native_actors
     from skyjo.experiments import selfplay_training
 
     if prepare_only:

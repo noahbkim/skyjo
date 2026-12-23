@@ -1,12 +1,5 @@
-import sys
-from pathlib import Path
-
 import pytest
 import torch
-
-BACKEND = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(BACKEND), str(BACKEND.parent / "src")]
-sys.path.append(str(BACKEND.parent / "tests"))
 
 
 def pytest_sessionstart(session):

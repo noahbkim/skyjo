@@ -5,15 +5,13 @@ from dataclasses import replace
 import numpy as np
 import pytest
 import torch
-from poc import _native
-from poc.inference import cached_boundary
-from poc.search import make_batch, search
-from poc.state import pack
-from test_action_symmetry import RECYCLING_BOARD, board_state, with_slack
-from test_generation import StableInference
-from test_mcts_symmetry import FixedEvaluator
-from test_search import StableEvaluator
+from helpers import RECYCLING_BOARD, FixedEvaluator, board_state, with_slack
+from native_helpers import StableEvaluator, StableInference
 
+from native_backend.poc import _native
+from native_backend.poc.inference import cached_boundary
+from native_backend.poc.search import make_batch, search
+from native_backend.poc.state import pack
 from skyjo.engine import game as sj
 from skyjo.learning.boundary_inference import predict_completed_rounds
 from skyjo.learning.boundary_value import BoundaryValueModel

@@ -1,41 +1,12 @@
 import numpy as np
-from poc.generation import generate
-from poc.state import pack
-from test_search import StableEvaluator
+from native_helpers import StableEvaluator, StableInference
 
-from skyjo.engine import game as sj
+from native_backend.poc.generation import generate
+from native_backend.poc.state import pack
 from skyjo.experiments.contestants import ContestantConfig, PreparedContestant
 from skyjo.experiments.generation import _game_steps
 from skyjo.search.batching import evaluate_concurrently
 from skyjo.search.configuration import SearchConfig
-
-
-class StableInference:
-    def __call__(self, spatial, nonspatial, masks):
-        states = []
-        for sp, ns in zip(spatial, nonspatial, strict=True):
-            table = np.zeros((8, 3, 4, 17), np.int16)
-            table[:2] = sp
-            states.append(
-                sj.Skyjo(
-                    ns[:50].astype(np.int16),
-                    table,
-                    ns[50:65].astype(np.int16),
-                    2,
-                    int(ns[65]),
-                    countdown=None if ns[66] < 0 else int(ns[66]),
-                )
-            )
-        predictions = StableEvaluator().evaluate(states)
-        return (
-            np.stack(
-                [
-                    np.roll(p.value, s.turn % 2)
-                    for p, s in zip(predictions, states, strict=True)
-                ]
-            ),
-            np.stack([p.policy for p in predictions]),
-        )
 
 
 def test_full_game_recording_and_refilled_slots_match_reference():

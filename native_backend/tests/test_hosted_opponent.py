@@ -11,8 +11,6 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture(scope="module")
 def artifact(tmp_path_factory):
     path = tmp_path_factory.mktemp("hosted-release") / "cp13.npz"
-    # Use the real CLI in a fresh process. Native tests already load this
-    # extension as poc._native, while the app uses native_backend.poc._native.
     subprocess.run(
         [sys.executable, "-m", "web.export_opponent", str(path)],
         cwd=ROOT,

@@ -2,9 +2,9 @@
 
 import numpy as np
 import pytest
-from poc import _native
-from poc.state import pack, unpack
 
+from native_backend.poc import _native
+from native_backend.poc.state import pack, unpack
 from skyjo.engine import game as sj
 from skyjo.search.symmetry import ActionGroups
 

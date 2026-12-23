@@ -4,8 +4,9 @@ import sysconfig
 from pathlib import Path
 
 import typer
-from poc.build import compile_native
-from poc.build_info import source_digest
+
+from native_backend.poc.build import compile_native
+from native_backend.poc.build_info import source_digest
 
 
 def build(debug: bool = False) -> None:

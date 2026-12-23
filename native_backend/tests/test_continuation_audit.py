@@ -3,7 +3,8 @@ import copy
 import numpy as np
 import pytest
 import torch
-from poc.continuation_audit import digest, verify_restore
+
+from native_backend.poc.continuation_audit import digest, verify_restore
 
 
 def test_restore_gate_checks_adam_rng_cursor_and_replay_not_only_weights(tmp_path):

@@ -3,9 +3,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from poc.inference import Inference
-from test_search import positions
+from native_helpers import positions
 
+from native_backend.poc.inference import Inference
 from skyjo.experiments.contestants import load_model
 from skyjo.learning import skynet
 from skyjo.learning.batches import states_to_batch

@@ -4,12 +4,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from poc.inference import cached_boundary
-from poc.matches import play_jobs, record_game
-from test_action_symmetry import board_state
-from test_generation import StableInference
-from test_search import StableEvaluator
+from helpers import board_state
+from native_helpers import StableEvaluator, StableInference
 
+from native_backend.poc.inference import cached_boundary
+from native_backend.poc.matches import play_jobs, record_game
 from skyjo.engine import game as sj
 from skyjo.experiments.contestants import ContestantConfig, PreparedContestant
 from skyjo.experiments.evaluation import EvaluationConfig
@@ -108,9 +107,8 @@ def test_batched_faceoffs_preserve_per_seat_models_rngs_and_refilled_slots(
 def test_real_checkpoint_faceoffs_preserve_records_across_spawned_workers(
     backend, rich_checkpoint, tmp_path
 ):
-    from poc.continuation_audit import same
-    from poc.evaluation import evaluate_checkpoints
-
+    from native_backend.poc.continuation_audit import same
+    from native_backend.poc.evaluation import evaluate_checkpoints
     from skyjo.experiments.selfplay_bank import SnapshotReplay
     from skyjo.learning.checkpoint import capture_rng_state
 

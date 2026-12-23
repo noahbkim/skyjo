@@ -1,19 +1,9 @@
 """The last player observes a drawn rank before choosing its placement."""
 
-import dataclasses
-
 import numpy as np
+from endgame_helpers import last_draw
 
 from experiments.endgame_validation.oracle import draw_take_counts
-from experiments.skyjo_auxiliary.test_endings import _state
-from skyjo.engine import game
-
-
-def last_draw(scores):
-    pool = np.zeros(15, dtype=int)
-    pool[[4, 5, 14]] = [2, 1, 1]  # Two 2s, a 3 and a 12.
-    state = _state(counts=pool, prior=scores, phase=game.ACTION_DRAW_OR_TAKE)
-    return dataclasses.replace(state, countdown=2)
 
 
 def test_draw_uses_the_best_placement_for_each_observed_rank():

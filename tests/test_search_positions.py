@@ -2,8 +2,7 @@
 
 import numpy as np
 import pytest
-from helpers import FrozenCase, load_cases
-from test_mcts_core import UniformEvaluator
+from helpers import FrozenCase, UniformEvaluator, load_cases
 
 from skyjo.engine import game
 from skyjo.experiments.terminal_benchmark import enumerate_one_hidden

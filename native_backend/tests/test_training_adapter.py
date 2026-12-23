@@ -3,10 +3,10 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-import run_native_training
-from poc.continuation_audit import digest, same
-from poc.training import play_games_locally
 
+from native_backend import run_native_training
+from native_backend.poc.continuation_audit import digest, same
+from native_backend.poc.training import play_games_locally
 from skyjo.experiments import generation, selfplay_training
 from skyjo.experiments.artifacts import RunArtifacts
 from skyjo.learning.checkpoint import decode_checkpoint

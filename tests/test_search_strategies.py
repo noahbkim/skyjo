@@ -4,8 +4,7 @@ import dataclasses
 
 import numpy as np
 import pytest
-from test_action_symmetry import board_state
-from test_mcts_core import UniformEvaluator
+from helpers import UniformEvaluator, board_state
 
 from skyjo.engine import game as sj
 from skyjo.search import mcts

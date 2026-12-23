@@ -6,10 +6,9 @@ from math import perm
 
 import numpy as np
 import pytest
+from endgame_helpers import ACTOR, OPPONENT, H, action_oracle, endgame_state, last_draw
 
-from experiments.endgame_validation.test_oracle import last_draw
 from experiments.scenario_validation import endings, panel, score, tactics
-from experiments.skyjo_auxiliary.test_endings import ACTOR, OPPONENT, H, _oracle, _state
 from skyjo.engine import game
 from skyjo.experiments.replay_pool import reserved_deals
 
@@ -19,9 +18,9 @@ def test_three_hidden_count_doubling_and_negative_clears_use_engine_settlement()
     board[0, :2] = H
     deck = np.zeros(15, dtype=int)
     deck[[1, 5, 14]] = [2, 1, 1]
-    state = _state(actor=board, counts=deck, prior=(99, 99), ages=(43, 42))
+    state = endgame_state(actor=board, counts=deck, prior=(99, 99), ages=(43, 42))
     expected = np.array(
-        [_oracle(state, int(a)) for a in np.flatnonzero(game.actions(state))]
+        [action_oracle(state, int(a)) for a in np.flatnonzero(game.actions(state))]
     )
     exact = endings.placements(state)
     n = perm(4, 3)
@@ -42,7 +41,7 @@ def test_acquisition_uses_visible_draw_and_separate_objectives():
 
     def best(held):
         x = np.array(
-            [_oracle(held, int(a)) for a in np.flatnonzero(game.actions(held))]
+            [action_oracle(held, int(a)) for a in np.flatnonzero(game.actions(held))]
         )
         return np.array([(x[:, 0] + x[:, 1] / 2).max(), x[:, 3].max() * 144])
 
@@ -64,7 +63,7 @@ def test_gift_requires_a_visible_exchange_and_a_reply_without_a_covering_clear()
     other = np.array(OPPONENT)
     other[:, 0] = [2, 2, H]
     state = replace(
-        _state(actor=actor, opponent=other, counts=np.ones(15, dtype=int)),
+        endgame_state(actor=actor, opponent=other, counts=np.ones(15, dtype=int)),
         countdown=None,
     )
     events = list(tactics.opportunities(state))
