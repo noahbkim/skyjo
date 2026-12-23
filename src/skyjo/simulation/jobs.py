@@ -1,6 +1,7 @@
 """Stable game identities and independent streams, unaffected by worker scheduling."""
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 
@@ -15,11 +16,31 @@ def derive_game_seed(run_seed: int, game_index: int, stream: int = 0) -> int:
     )
 
 
-@dataclass(frozen=True)
-class GameJob:
+SEAT_ORDERS = (("control", "variant"), ("variant", "control"))
+
+
+class GameJob(NamedTuple):
     index: int
     seed: int
-    seats: tuple[str, ...] = ()
+    seats: tuple[str, str]
+
+
+def paired_jobs(seed: int, seed_count: int) -> list[GameJob]:
+    """Replay each deal with swapped seats, always scheduling control first."""
+    jobs = []
+    for index in range(seed_count):
+        deal = derive_game_seed(seed, index, 0x4556414C)
+        jobs.extend(GameJob(index, deal, seats) for seats in SEAT_ORDERS)
+    return jobs
+
+
+def game_id(index: int, seats) -> int:
+    """Stable report and replay order, independent of worker completion."""
+    return 2 * index + SEAT_ORDERS.index(tuple(seats))
+
+
+def record_order(record: dict) -> int:
+    return game_id(record["seed_index"], record["seats"])
 
 
 @dataclass(frozen=True)

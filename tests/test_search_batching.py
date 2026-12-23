@@ -1,15 +1,9 @@
 """Batch independent searches without changing their per-tree traversal order."""
 
-from dataclasses import replace
-from pathlib import Path
-
 import numpy as np
 import pytest
-from helpers import result_digest
-from test_mcts_symmetry import FixedEvaluator
+from helpers import FixedEvaluator, result_digest, search_states
 
-from skyjo.engine import game
-from skyjo.experiments.search_strategy_benchmark import load_cases
 from skyjo.search import runner
 from skyjo.search.batching import EvaluationRequest, evaluate_concurrently
 from skyjo.search.configuration import SearchConfig
@@ -25,10 +19,7 @@ from skyjo.search.configuration import SearchConfig
     ],
 )
 def test_batched_search_preserves_policies_values_and_rng(config):
-    _, cases = load_cases(Path("configs/benchmarks/search_positions.json"))
-    continuing = replace(cases[2].state, game=cases[2].state.game.copy())
-    continuing.game[game.GAME_SCORES : game.GAME_SCORES + 2] = 0
-    states = [cases[0].state, cases[2].state, continuing]
+    states = search_states()
     evaluator = FixedEvaluator()
     expected = []
     for index, state in enumerate(states):

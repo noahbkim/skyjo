@@ -1,16 +1,18 @@
 """Search storage must preserve decisions, RNG consumption and snapshot ownership."""
 
 from dataclasses import fields, replace
-from pathlib import Path
 
 import numpy as np
 import pytest
-from helpers import result_digest
-from test_action_symmetry import board_state, with_slack
-from test_mcts_symmetry import FixedEvaluator
+from helpers import (
+    FixedEvaluator,
+    board_state,
+    result_digest,
+    search_states,
+    with_slack,
+)
 
 from skyjo.engine import game
-from skyjo.experiments.search_strategy_benchmark import load_cases
 from skyjo.search import mcts, runner
 from skyjo.search.configuration import resolve_components
 from skyjo.search.strategies import CurrentMixture
@@ -27,15 +29,12 @@ def components(config, optimized):
 
 @pytest.mark.parametrize("exact_chance", [False, True])
 def test_storage_preserves_search_results_and_rng(exact_chance):
-    _, cases = load_cases(Path("configs/benchmarks/search_positions.json"))
-    continuing = replace(cases[2].state, game=cases[2].state.game.copy())
-    continuing.game[game.GAME_SCORES : game.GAME_SCORES + 2] = 0
     config = mcts.SearchConfig(
         after_state_evaluate_all_children=exact_chance,
         boundary_samples=3,
         dirichlet_epsilon=0.25,
     )
-    for state in (cases[0].state, cases[2].state, continuing):
+    for state in search_states():
         digests = []
         for optimized in (False, True):
             rng = np.random.default_rng(41)

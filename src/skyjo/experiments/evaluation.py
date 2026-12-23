@@ -13,14 +13,18 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import numpy as np
 import torch
 
-from skyjo.analytics.comparisons import paired_interval, summarize_match
+from skyjo.analytics.comparisons import (
+    game_outcome,
+    summarize_match,
+    summarize_paired_games,
+)
 from skyjo.engine import game as sj
-from skyjo.experiments import contestants, runs
+from skyjo.experiments import contestants, faceoff_replay, runs
 from skyjo.experiments.activity import faceoff_message
 from skyjo.experiments.contestants import ContestantConfig
 from skyjo.learning import checkpoint
 from skyjo.simulation import play
-from skyjo.simulation.jobs import GameRandomStreams, derive_game_seed
+from skyjo.simulation.jobs import GameRandomStreams, game_id, paired_jobs, record_order
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +58,7 @@ class MatchResult:
     games: tuple[dict, ...]
     seconds: float
     effective_workers: int
+    training_snapshot: str | None = None
 
     def to_dict(self):
         return {
@@ -68,7 +73,53 @@ class MatchResult:
             "games": list(self.games),
             **summarize_match(self.games),
             "evaluation_seconds": self.seconds,
+            **(
+                {"training_snapshot": self.training_snapshot}
+                if self.training_snapshot
+                else {}
+            ),
         }
+
+
+def supports_training_capture(settings: EvaluationConfig) -> bool:
+    """Each search seat supplies visit targets when the full outcome is observed."""
+    return not settings.first_round and "search" in (
+        settings.control.mode,
+        settings.variant.mode,
+    )
+
+
+def checkpoint_identities(settings: EvaluationConfig) -> tuple[dict, dict]:
+    """Fingerprint the board models and any explicit boundary overrides."""
+
+    def identify(filename):
+        path = pathlib.Path(filename).resolve()
+        return {"path": str(path), "sha256": runs.file_digest(path)}
+
+    boards, boundaries = {}, {}
+    for name in faceoff_replay.ROLES:
+        config = getattr(settings, name)
+        boards[name] = identify(config.checkpoint)
+        boundaries[name] = (
+            identify(config.boundary_checkpoint) if config.boundary_checkpoint else None
+        )
+    return boards, boundaries
+
+
+def initialize_capture(directory, settings, checkpoints, boundary_checkpoints, backend):
+    if not supports_training_capture(settings):
+        raise ValueError("Training capture requires a full game with a search player")
+    faceoff_replay.initialize(
+        directory,
+        checkpoints=checkpoints,
+        settings={
+            **dataclasses.asdict(settings),
+            "backend": backend,
+            "boundary_checkpoints": boundary_checkpoints,
+            "training_policy": "root_visits",
+        },
+        expected_games=2 * settings.seed_count,
+    )
 
 
 def _build_agents(configurations):
@@ -80,7 +131,7 @@ def _build_agents(configurations):
     return agents
 
 
-def _play_game(agents, job, *, first_round=False):
+def _play_game(agents, job, *, first_round=False, capture_dir=None):
     index, seed, seats = job
     streams = GameRandomStreams.from_seed(seed)
     player_seeds = streams.search.integers(0, 2**32, size=2)
@@ -95,36 +146,43 @@ def _play_game(agents, job, *, first_round=False):
         scores = tuple(
             map(int, sj.get_fixed_perspective_round_scores(history[-1].state))
         )
-        winners = tuple(i for i, score in enumerate(scores) if score == min(scores))
     else:
         result = play.play_game(
             players, environment_rng=streams.environment, action_rng=streams.actions
         )
-        scores, winners = result.final_scores, result.winners
-    variant_seat = seats.index("variant")
+        scores = result.final_scores
+        if capture_dir is not None:
+            # A policy-only opponent contributes moves to the observed history,
+            # but has no search visits to supply a training target.
+            for rd in result.rounds:
+                for i, entry in enumerate(rd.history[:-1]):
+                    role = seats[sj.get_player(entry.state)]
+                    if agents[role].config.mode == "policy":
+                        rd.history[i] = entry._replace(trainable=False)
+            faceoff_replay.write_games(
+                capture_dir, [(game_id(index, seats), seed, seats, result)]
+            )
     return {
-        "seed": seed,
-        "seed_index": index,
-        "seats": list(seats),
-        "cumulative_scores": list(scores),
+        **game_outcome(job, scores),
+        "round_behavior": {"rounds": 1 if first_round else len(result.rounds)},
         **({"round_scores": list(scores)} if first_round else {}),
-        "variant_win_credit": (1.0 / len(winners) if variant_seat in winners else 0.0),
-        "control_minus_variant": scores[1 - variant_seat] - scores[variant_seat],
     }
 
 
 _worker_agents = None
 _worker_inputs = None
 _worker_first_round = False
+_worker_capture_dir = None
 
 
-def _initialize_worker(configurations, threads, first_round):
-    global _worker_agents, _worker_inputs, _worker_first_round
+def _initialize_worker(configurations, threads, first_round, capture_dir):
+    global _worker_agents, _worker_inputs, _worker_first_round, _worker_capture_dir
     torch.set_num_threads(threads)
     torch.set_num_interop_threads(1)
     _worker_agents = None
     _worker_inputs = configurations
     _worker_first_round = first_round
+    _worker_capture_dir = capture_dir
 
 
 def _play_worker_game(job):
@@ -132,11 +190,19 @@ def _play_worker_game(job):
     if _worker_agents is None:
         # Load once per worker and report loading errors through the task future.
         _worker_agents = _build_agents(_worker_inputs)
-    return _play_game(_worker_agents, job, first_round=_worker_first_round)
+    return _play_game(
+        _worker_agents,
+        job,
+        first_round=_worker_first_round,
+        capture_dir=_worker_capture_dir,
+    )
 
 
 def evaluate_checkpoints(
-    settings: EvaluationConfig, *, on_game: Callable[[dict], None] | None = None
+    settings: EvaluationConfig,
+    *,
+    on_game: Callable[[dict], None] | None = None,
+    capture_dir: pathlib.Path | None = None,
 ) -> MatchResult:
     """Compare both seats; frozen evaluators load once per worker."""
     rng_state = checkpoint.capture_rng_state()
@@ -145,28 +211,32 @@ def evaluate_checkpoints(
     configurations = {"control": settings.control, "variant": settings.variant}
     try:
         torch.set_num_threads(settings.threads)
-        identities = {
-            name: {
-                "path": str(pathlib.Path(config.checkpoint).resolve()),
-                "sha256": runs.file_digest(pathlib.Path(config.checkpoint)),
+        identities, boundary_identities = checkpoint_identities(settings)
+        if capture_dir is not None:
+            # The target is a readout of the completed search. Leave the acting
+            # temperature, action strategy and all tree decisions as configured.
+            configurations = {
+                name: dataclasses.replace(
+                    config,
+                    search=dataclasses.replace(config.search, target_strategy="visits"),
+                )
+                for name, config in configurations.items()
             }
-            for name, config in configurations.items()
-        }
-        boundary_identities = {
-            name: None
-            if config.boundary_checkpoint is None
-            else {
-                "path": str(pathlib.Path(config.boundary_checkpoint).resolve()),
-                "sha256": runs.file_digest(pathlib.Path(config.boundary_checkpoint)),
-            }
-            for name, config in configurations.items()
-        }
         agents = _build_agents(configurations)
-        jobs = []
-        for index in range(settings.seed_count):
-            seed = derive_game_seed(settings.seed, index, 0x4556414C)
-            for seats in (("control", "variant"), ("variant", "control")):
-                jobs.append((index, seed, seats))
+        for name, agent in agents.items():
+            if (
+                configurations[name].mode == "search"
+                and boundary_identities[name] is None
+                and getattr(agent.evaluator.model, "boundary_value_model", None)
+                is not None
+            ):
+                boundary_identities[name] = {**identities[name], "source": "bundled"}
+        if capture_dir is not None:
+            capture_dir = pathlib.Path(capture_dir).resolve()
+            initialize_capture(
+                capture_dir, settings, identities, boundary_identities, "python"
+            )
+        jobs = paired_jobs(settings.seed, settings.seed_count)
         records = []
 
         def collect(record):
@@ -180,14 +250,26 @@ def evaluate_checkpoints(
         effective_workers = min(settings.workers, len(jobs))
         if effective_workers == 1:
             for job in jobs:
-                collect(_play_game(agents, job, first_round=settings.first_round))
+                collect(
+                    _play_game(
+                        agents,
+                        job,
+                        first_round=settings.first_round,
+                        capture_dir=capture_dir,
+                    )
+                )
         else:
             del agents
             executor = ProcessPoolExecutor(
                 max_workers=effective_workers,
                 mp_context=mp.get_context("spawn"),
                 initializer=_initialize_worker,
-                initargs=(configurations, settings.threads, settings.first_round),
+                initargs=(
+                    configurations,
+                    settings.threads,
+                    settings.first_round,
+                    capture_dir,
+                ),
             )
             remaining = iter(jobs)
             pending = set()
@@ -205,8 +287,9 @@ def evaluate_checkpoints(
                 for future in pending:
                     future.cancel()
                 executor.shutdown(wait=True, cancel_futures=True)
-        records.sort(
-            key=lambda record: (record["seed_index"], record["seats"][0] != "control")
+        records.sort(key=record_order)
+        snapshot = (
+            faceoff_replay.finalize(capture_dir) if capture_dir is not None else None
         )
         return MatchResult(
             settings,
@@ -215,6 +298,7 @@ def evaluate_checkpoints(
             tuple(records),
             time.perf_counter() - started,
             effective_workers,
+            str(snapshot) if snapshot is not None else None,
         )
     finally:
         torch.set_num_threads(previous_threads)
@@ -226,8 +310,10 @@ def launch_comparison(
     runs_dir: pathlib.Path,
     *,
     repository: pathlib.Path,
+    entrypoint: str = "skyjo.experiments.evaluation.launch_comparison",
     allow_dirty=False,
     activity_path: pathlib.Path | None = None,
+    capture_training: bool = True,
 ):
     """Record a complete comparison, preserving completed games on failure."""
     import json
@@ -239,7 +325,7 @@ def launch_comparison(
         input_path=pathlib.Path("evaluation.json"),
         input_bytes=json.dumps(config, indent=2).encode(),
         configuration=config,
-        entrypoint="run_checkpoint_comparison.py:compare",
+        entrypoint=entrypoint,
         activity_path=activity_path,
         invocation=[],
         allow_dirty=allow_dirty,
@@ -266,20 +352,27 @@ def launch_comparison(
             f"Faceoff {settings.variant.checkpoint} vs {settings.control.checkpoint}"
         )
         recorder.activity(f"{label} started | {2 * settings.seed_count} games")
-        result = evaluate_checkpoints(settings, on_game=record_game)
-        report = result.to_dict()
-        # evaluate_checkpoints returns both swapped seats together in seed order.
-        pairs = (
-            np.array([game["variant_win_credit"] for game in result.games])
-            .reshape(-1, 2)
-            .mean(axis=1)
+        replay_dir = (
+            recorder.path / "faceoff-replay"
+            if capture_training and supports_training_capture(settings)
+            else None
         )
-        report["win_credit_ci95"] = paired_interval(pairs, settings.seed)
+        result = evaluate_checkpoints(
+            settings, on_game=record_game, capture_dir=replay_dir
+        )
+        report = result.to_dict()
+        report.update(summarize_paired_games(result.games, seed=settings.seed))
         path = recorder.path / "comparison.json"
         path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         recorder.register_artifact(
             path, kind="checkpoint_comparison", progress={"evaluated_games": completed}
         )
+        if result.training_snapshot:
+            recorder.register_artifact(
+                pathlib.Path(result.training_snapshot),
+                kind="training_snapshot",
+                progress={"evaluated_games": completed},
+            )
         recorder.activity(
             faceoff_message(
                 label,

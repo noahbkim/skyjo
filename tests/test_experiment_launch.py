@@ -102,14 +102,16 @@ def test_real_smoke_cli_and_saved_config_rerun(tmp_path):
         completed = subprocess.run(
             [
                 sys.executable,
-                str(REPOSITORY / "distributed_main.py"),
+                "-m",
+                "skyjo.cli",
+                "train",
                 "--config",
                 str(source),
                 "--runs-dir",
                 str(tmp_path / "runs"),
                 "--allow-dirty",
             ],
-            cwd=REPOSITORY,
+            cwd=tmp_path,
             check=True,
             capture_output=True,
             text=True,
@@ -119,6 +121,7 @@ def test_real_smoke_cli_and_saved_config_rerun(tmp_path):
         run_paths.append(run_path)
         manifest = json.loads((run_path / "run.json").read_text())
         assert manifest["status"] == "completed"
+        assert manifest["entrypoint"] == "skyjo train"
         assert manifest["final_progress"]["optimizer_steps"] > 0
         assert manifest["final_progress"]["generated_games"] == 2
         assert (run_path / "logs/train.log").stat().st_size > 0

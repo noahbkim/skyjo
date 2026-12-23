@@ -3,26 +3,21 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-import run_native_training
-from poc.continuation_audit import digest, same
-from poc.training import play_games_locally
 
+from native_backend import run_native_training
+from native_backend.poc.continuation_audit import same
+from native_backend.poc.training import play_games_locally
 from skyjo.experiments import generation, selfplay_training
 from skyjo.experiments.artifacts import RunArtifacts
+from skyjo.experiments.runs import file_digest
 from skyjo.learning.checkpoint import decode_checkpoint
 
 
 @pytest.mark.parametrize("backend", ["native", "torch"])
 def test_native_actor_feeds_frozen_learner_and_continues_optimizer_and_replay(
-    tmp_path, monkeypatch, backend
+    tmp_path, backend
 ):
     """Two tiny real fits catch actor/target/pool/continuation wiring failures."""
-    monkeypatch.setattr(
-        generation,
-        "play_games_locally",
-        partial(play_games_locally, inference_backend=backend),
-    )
-    monkeypatch.setattr(RunArtifacts, "save_replay", RunArtifacts.save_replay)
     repo = Path(selfplay_training.__file__).resolve().parents[3]
     config = {
         "name": "native-integration-smoke",
@@ -71,7 +66,7 @@ def test_native_actor_feeds_frozen_learner_and_continues_optimizer_and_replay(
             )
             contents = receipt.read_bytes()
             preflight = json.loads(contents)
-            assert preflight["replay_array_sha256"]["targets/value.npy"] == digest(
+            assert preflight["replay_array_sha256"]["targets/value.npy"] == file_digest(
                 replay / "targets/value.npy"
             )
             assert preflight["replay_bytes"] == sum(
@@ -100,7 +95,11 @@ def test_native_actor_feeds_frozen_learner_and_continues_optimizer_and_replay(
             ]
             return result.path
         return selfplay_training.launch(
-            path, tmp_path / name, repository=repo, allow_dirty=True
+            path,
+            tmp_path / name,
+            repository=repo,
+            allow_dirty=True,
+            worker=partial(play_games_locally, inference_backend=backend),
         ).path
 
     parent = launch("parent")

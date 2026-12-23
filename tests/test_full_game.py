@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from helpers import NaiveQuickFinishPlayer
+from helpers import NaiveQuickFinishPlayer, completed_round
 
 from skyjo.analytics import game_stats
 from skyjo.engine import game as sj
@@ -36,39 +36,6 @@ def equal_hands(monkeypatch):
 
     stream = draws()
     return SimpleNamespace(random=lambda: next(stream))
-
-
-def completed_round(hands, previous_scores, ending_player=0):
-    """Build a scored round with one remaining column per player.
-
-    Hands and prior totals are supplied in fixed player order.
-    """
-    players = len(hands)
-    initial = sj.new(players=players, top=sj.CARD_P12)
-    game = initial.game
-    table = initial.table
-    deck = initial.deck
-    turn = players * 4 + ending_player
-    game[sj.GAME_ACTION : sj.GAME_ACTION + sj.ACTION_SIZE] = 0
-    game[sj.GAME_ACTION + sj.ACTION_DRAW_OR_TAKE] = 1
-    game[sj.GAME_SCORES : sj.GAME_SCORES + players] = np.roll(
-        previous_scores, -ending_player
-    )
-    game[sj.GAME_LAST_REVEALED_TURNS : sj.GAME_LAST_REVEALED_TURNS + players] = turn
-    table[:players] = 0
-    table[:players, :, :, sj.FINGER_CLEARED] = 1
-    for relative_player in range(players):
-        fixed_player = (relative_player + ending_player) % players
-        for row, value in enumerate(hands[fixed_player]):
-            card = value + 2
-            table[relative_player, row, 0] = 0
-            table[relative_player, row, 0, card] = 1
-            deck[card] -= 1
-    state = sj.Skyjo(
-        game=game, table=table, deck=deck, players=players, turn=turn, countdown=0
-    )
-    assert sj.validate(state)
-    return state
 
 
 @pytest.mark.parametrize("total,game_over", [(99, False), (100, True), (101, True)])

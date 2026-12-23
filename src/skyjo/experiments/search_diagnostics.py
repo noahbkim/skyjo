@@ -35,6 +35,9 @@ class CountingEvaluator:
 class CountingBoundary:
     def __init__(self, evaluator):
         self.evaluator = evaluator
+        self.fixed_settlement_value = getattr(
+            evaluator, "fixed_settlement_value", False
+        )
         self.calls = self.states = 0
 
     def evaluate(self, states, rng):
@@ -91,10 +94,7 @@ def selected_action(root) -> int:
 
 def _validate_traced_config(config):
     if config.replicas != 1:
-        raise ValueError(
-            "Per-iteration diagnostics require replicas=1; use "
-            "run_search_strategy_benchmark.py for replica comparisons"
-        )
+        raise ValueError("Per-iteration diagnostics require replicas=1")
 
 
 def root_snapshot(root) -> dict:

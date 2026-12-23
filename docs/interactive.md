@@ -7,8 +7,9 @@ batch simulation APIs and training replay datasets retain their contracts.
 
 ## Play against CP13
 
-Run `uv run --locked --no-dev python -m skyjo.ui` from the repository root and
-select **Play**. The second seat uses the bundled December 3 warm-start CP13
+Run `uv run --locked --no-dev skyjo play` from the repository root and
+select **Play**. Direct invocation with `python -m skyjo.ui` also works.
+The second seat uses the bundled December 3 warm-start CP13
 checkpoint and searches 512 iterations per decision with zero temperature and
 no root noise. Choose **Below** or **Right** for the opening reveal. On a short
 terminal, scroll inside the board pane to reach those buttons.
@@ -43,6 +44,13 @@ Use **Left** and **Right** to review moves or `[` and `]` to jump between
 rounds. The live game continues while you review. Your view stays on the
 selected position when the AI adds a move. Press `l` or select **Live** to
 follow the table again and play your next turn.
+
+Press **U** or click **Undo** at the live table to take back the most recent human
+decision, including any opponent moves that followed it. You can then choose a
+different move. Repeating the same choices reproduces the same cards and model
+replies. Press **U** again to go back another decision, even across rounds.
+If you were reviewing earlier positions, press **L** to return live first.
+The autosave updates to the restored position.
 
 **Space** pauses or resumes the live game, even from an earlier position. If
 you pause during a search, its result waits for you. At the paused live table,
@@ -207,9 +215,10 @@ For search seats, `backend = "python"` runs the Python tree and PyTorch model.
 This is the default for presets that omit the field. The bundled CP13 preset
 sets `backend = "auto"` to prefer the native backend. Set `backend = "native"`
 to require the compiled backend. Native search supports compatible two-player
-models and sampled-chance PUCT with one search tree. Select Python for other
-search strategies, separate boundary checkpoints, or larger tables. A live
-recording stores the backend that actually played in the seat's `backend` field.
+models and sampled-chance PUCT with one search tree. Both backends can use
+a bundled score model or an explicit `boundary_checkpoint` for round endings.
+Select Python for other search strategies or larger tables. A live recording
+stores the backend that actually played in the seat's `backend` field.
 
 `uniform_group_priors = true` replaces the policy prior with equal probability
 for every effective search group at every decision node. Model value estimates

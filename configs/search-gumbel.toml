@@ -1,4 +1,4 @@
-# Contestant settings for run_checkpoint_comparison.py --variant-settings.
+# Contestant settings for skyjo compare --variant-settings.
 # Gumbel perturbations provide exploration; Dirichlet noise is disabled.
 # Set gumbel_scale = 0.0 for deterministic evaluation.
 mode = "search"

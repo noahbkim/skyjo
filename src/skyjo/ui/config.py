@@ -40,12 +40,8 @@ class SeatConfig:
             raise ValueError(f"{self.name}: choose a model checkpoint")
         if self.backend not in ("python", "native", "auto"):
             raise ValueError(f"Unknown search backend: {self.backend}")
-        if self.backend != "python" and (
-            self.kind != "search" or self.boundary_checkpoint is not None
-        ):
-            raise ValueError(
-                "Native play requires a search seat without a boundary checkpoint"
-            )
+        if self.backend != "python" and self.kind != "search":
+            raise ValueError("Native play requires a search seat")
         if type(self.iterations) is not int or self.iterations < 1:
             raise ValueError("Search iterations must be positive")
         if not np.isfinite(self.temperature) or self.temperature < 0:
@@ -134,6 +130,7 @@ def _model_player(seat, contestant, rng, identity):
                 config=seat.search,
                 temperature=seat.temperature,
                 rng=rng,
+                boundary_checkpoint=contestant.config.boundary_checkpoint,
             )
     identity["backend"] = "python"
     return contestant.player(rng)

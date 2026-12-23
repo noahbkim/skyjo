@@ -1,1 +1,1 @@
-"""Isolated CPU self-play throughput experiments."""
+"""Compiled CPU search, inference and self-play adapters."""

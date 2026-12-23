@@ -19,6 +19,7 @@ _NATIVE_OPTIONS = frozenset(
         "merge_symmetric_actions",
         "group_root_noise",
         "uniform_group_priors",
+        "settlement_samples_per_visit",
     }
 )
 _REQUIRED_OPTIONS = {
@@ -87,12 +88,12 @@ def action_policy(result, temperature):
     return weights
 
 
-def search(state, evaluator, iterations, config, rng):
+def search(state, evaluator, iterations, config, rng, *, boundary=None):
     """Diagnostic adapter using the reference evaluator's fixed-seat contract."""
     from .state import unpack
 
     batch = make_batch(1, config, iterations)
-    batch.set(0, pack(state), rng)
+    batch.set(0, pack(state), rng, boundary)
     while not batch.done():
         spatial, _, _ = batch.advance()
         if not len(spatial):

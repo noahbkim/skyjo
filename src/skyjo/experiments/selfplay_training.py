@@ -13,12 +13,10 @@ import time
 import typing
 from functools import partial
 
-import numpy as np
 import torch
 import torch.multiprocessing as mp
 
 from skyjo.analytics import explain, game_stats
-from skyjo.engine import game as sj
 from skyjo.experiments import (
     experiment_config,
     experiment_training,
@@ -29,6 +27,7 @@ from skyjo.experiments.artifacts import RunArtifacts
 from skyjo.experiments.generation import (
     configure_torch_worker,
     generate_iteration,
+    play_games_locally,
 )
 from skyjo.experiments.settings import SelfPlayRunConfig
 from skyjo.experiments.state import TrainingRunResult
@@ -145,6 +144,8 @@ def train_self_play(
     parent: continuation.Continuation | None = None,
     budget: training_budget.TrainingBudget | None = None,
     requested_settings: dict | None = None,
+    worker: typing.Callable[..., list[GeneratedGame]] = play_games_locally,
+    save_replay: typing.Callable[..., None] = RunArtifacts.save_replay,
 ) -> TrainingRunResult:
     training_config = settings.training
     players, run_seed = settings.players, settings.seed
@@ -169,7 +170,7 @@ def train_self_play(
         settings.auxiliary_objectives.weights,
     )
     start_state_generator = (
-        create_random_potential_clear_position
+        explain.create_random_potential_clear_position
         if settings.generation.start_state == "potential_clear"
         else None
     )
@@ -188,6 +189,7 @@ def train_self_play(
         parent=parent,
         run_id=recorder.manifest["run_id"] if recorder else None,
         requested_settings=requested_settings,
+        recorder=recorder,
     )
     learner, training_data_buffer, state = (
         session.learner,
@@ -198,12 +200,7 @@ def train_self_play(
     model = learner.model
     initial_iteration = state.progress.iteration
     recording = experiment_training.RecipeRecording(recorder)
-    artifacts = RunArtifacts(
-        recorder,
-        replay_path,
-        initial_dataset=initial_training_dataset_path,
-        dataset_id=training_data_buffer.dataset_id,
-    )
+    artifacts = session.artifacts
     initial = artifacts.save_checkpoint(
         checkpoints_dir / "checkpoint_000000.pth",
         learner,
@@ -244,7 +241,8 @@ def train_self_play(
             },
         )
     if initial_training_dataset_path is not None:
-        artifacts.save_replay(
+        save_replay(
+            artifacts,
             training_data_buffer,
             state=state,
             generation=None,
@@ -315,6 +313,7 @@ def train_self_play(
                 recorder.activity(f"CP{iteration} self-play started")
             generated = generate_iteration(
                 pool,
+                worker=worker,
                 total_games=settings.generation.games_per_iteration,
                 games_per_task=games_per_task,
                 first_game_index=state.next_game_index,
@@ -345,7 +344,8 @@ def train_self_play(
             )
             started = time.perf_counter()
             if training_data_buffer:
-                artifacts.save_replay(
+                save_replay(
+                    artifacts,
                     training_data_buffer,
                     state=state,
                     generation=generation,
@@ -505,21 +505,22 @@ def train_self_play(
     )
 
 
-def create_random_potential_clear_position(rng: np.random.Generator) -> sj.Skyjo:
-    return explain.create_potential_clear_equal_position(
-        int(rng.integers(0, sj.CARD_SIZE))
-    )
-
-
 def launch(
     config: pathlib.Path,
     runs_dir: pathlib.Path = pathlib.Path(".runs"),
     *,
     repository: pathlib.Path,
+    entrypoint: str = "skyjo.experiments.selfplay_training.launch",
     allow_dirty: bool = False,
     activity_path: pathlib.Path | None = None,
+    worker: typing.Callable[..., list[GeneratedGame]] = play_games_locally,
+    save_replay: typing.Callable[..., None] = RunArtifacts.save_replay,
 ) -> TrainingRunResult:
-    """Start one independent fresh or checkpoint-initialized recorded run."""
+    """Start one fresh or checkpoint-initialized run.
+
+    The worker is sent to spawned processes. The parent saves replay and
+    can verify the restored state before submitting the first game.
+    """
     invocation_started = time.perf_counter()
     config = config.resolve()
     supplied, configuration_sources = experiment_config.configuration_sources(config)
@@ -558,7 +559,7 @@ def launch(
         input_path=config,
         input_bytes=input_bytes,
         configuration=resolved,
-        entrypoint="distributed_main.py:launch",
+        entrypoint=entrypoint,
         activity_path=activity_path,
         invocation=[
             "--config",
@@ -616,6 +617,8 @@ def launch(
                 budget=budget,
                 recorder=recorder,
                 requested_settings=requested_settings,
+                worker=worker,
+                save_replay=save_replay,
             )
             result_path = recorder.path / "result.json"
             result_path.write_text(json.dumps(result.to_dict(), indent=2) + "\n")

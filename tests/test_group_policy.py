@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 import torch
-from test_action_symmetry import board_state
+from helpers import board_state
 
 from skyjo.engine import game
 from skyjo.experiments.contestants import load_model
@@ -124,7 +124,7 @@ def test_checkpoints_preserve_policy_semantics_and_reject_wrong_exact_resume(
 
 @pytest.mark.parametrize("group_noise", [True, False])
 def test_root_noise_uses_the_selected_probability_space(group_noise):
-    from test_mcts_symmetry import FixedEvaluator
+    from helpers import FixedEvaluator
 
     state = board_state()
     config = mcts.SearchConfig(dirichlet_epsilon=1, group_root_noise=group_noise)

@@ -1,7 +1,4 @@
-"""Status: manual
-Purpose: Curate public positions and compare tactical search behavior.
-Promote when: The suite becomes a scheduled research regression check.
-"""
+"""Curate public positions and compare tactical search behavior."""
 
 import os
 from pathlib import Path
@@ -82,11 +79,7 @@ def add_position(
     return result
 
 
-def main() -> None:
+if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
     app()
-
-
-if __name__ == "__main__":
-    main()

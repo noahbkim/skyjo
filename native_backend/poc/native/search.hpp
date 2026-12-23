@@ -1,6 +1,7 @@
 #pragma once
 
 #include "state.hpp"
+#include "score_surface.hpp"
 #include <cmath>
 #include <deque>
 #include <limits>
@@ -15,6 +16,17 @@ namespace py = pybind11;
 struct Config {
     double cpuct = 1., fpu = 0., epsilon = .25, alpha = 0.;
     bool merge = true, group_noise = false, uniform = false;
+    int settlement_samples_per_visit;
+    static int settlement_count(py::handle value) {
+        int overflow = 0;
+        long count = PyLong_CheckExact(value.ptr())
+                         ? PyLong_AsLongAndOverflow(value.ptr(), &overflow)
+                         : 0;
+        if (overflow || count < 1 || count > std::numeric_limits<int>::max()) {
+            throw std::invalid_argument("settlement_samples_per_visit must be a positive integer within the native range");
+        }
+        return int(count);
+    }
     explicit Config(py::dict d) {
         const std::set<std::string> keys = {"c_puct",
                                             "fpu_reduction",
@@ -22,7 +34,8 @@ struct Config {
                                             "dirichlet_alpha",
                                             "merge_symmetric_actions",
                                             "group_root_noise",
-                                            "uniform_group_priors"};
+                                            "uniform_group_priors",
+                                            "settlement_samples_per_visit"};
         for (auto item : d) {
             if (!keys.count(py::cast<std::string>(item.first))) {
                 throw std::invalid_argument("unknown native search option: " +
@@ -40,6 +53,7 @@ struct Config {
         merge = py::cast<bool>(d["merge_symmetric_actions"]);
         group_noise = py::cast<bool>(d["group_root_noise"]);
         uniform = py::cast<bool>(d["uniform_group_priors"]);
+        settlement_samples_per_visit = settlement_count(d["settlement_samples_per_visit"]);
         if (!std::isfinite(cpuct) || cpuct <= 0 || !std::isfinite(fpu) || fpu < 0 ||
             !std::isfinite(epsilon) || epsilon < 0 || epsilon > 1 ||
             !std::isfinite(alpha) || (!d["dirichlet_alpha"].is_none() && alpha <= 0)) {
@@ -52,7 +66,8 @@ enum Kind { DECISION, CHANCE, BOUNDARY };
 struct Node {
     Kind kind;
     State state;
-    int action = -1, visits = 0, samples = 0;
+    int action = -1, visits = 0;
+    int64_t samples = 0;
     bool expanded = false, cached = false;
     std::array<double, 2> value{}, model{};
     std::array<float, 2> sample_total{};
@@ -78,12 +93,16 @@ class Tree {
     State root_state, request_state;
     int budget, completed = 0, pending = -1, restarts = 0;
     bool merge;
-    py::object saved_rng;
+    py::object saved_rng, boundary;
+    const SmoothScoreSurface *score_surface = nullptr;
     std::deque<Node> nodes;
     std::vector<int> path;
-    Tree(State state, py::object random, const Config &c, int iterations)
+    Tree(State state, py::object random, const Config &c, int iterations, py::object boundary)
         : rng(random), config(c), root_state(state), budget(iterations),
-          merge(c.merge && state.slack() >= 1) {
+          merge(c.merge && state.slack() >= 1), boundary(std::move(boundary)) {
+        if (py::isinstance<SmoothScoreSurface>(this->boundary)) {
+            score_surface = &this->boundary.cast<const SmoothScoreSurface &>();
+        }
         saved_rng = py::module_::import("copy").attr("deepcopy")(
             rng.owner.attr("bit_generator").attr("state"));
         nodes.emplace_back(DECISION, state, -1, merge);
@@ -218,13 +237,59 @@ class Tree {
         }
         ++completed;
     }
-    void boundary_sample(Node &n, const std::array<float, 2> &value) {
-        ++n.samples;
+    void record_boundary_samples(Node &n, const std::array<float, 2> &total, int count) {
+        n.samples += count;
         n.expanded = true;
         for (int p = 0; p < 2; ++p) {
-            n.sample_total[p] += value[p];
+            n.sample_total[p] += total[p];
             n.value[p] = n.sample_total[p] / float(n.samples);
         }
+    }
+    std::array<float, 2> settlement_value(const State &end) {
+        if (end.game_over()) {
+            return end.terminal_value();
+        }
+        // totals() is in next-starter order; the head and backup use fixed seats.
+        auto scores = end.totals();
+        int starter = end.player();
+        if (score_surface) {
+            return (*score_surface)(scores[starter], scores[1 - starter], starter);
+        }
+        auto value = boundary(scores[starter], scores[1 - starter], starter)
+                         .cast<std::array<float, 2>>();
+        if (!std::isfinite(value[0]) || !std::isfinite(value[1]) ||
+            value[0] < 0 || value[1] < 0 || value[0] > 1 || value[1] > 1 ||
+            std::abs(value[0] + value[1] - 1.f) > 1e-4f) {
+            throw std::invalid_argument("invalid boundary win credits");
+        }
+        return value;
+    }
+    // Return true only when the legacy evaluator needs a next-opening board.
+    bool evaluate_boundary(int id) {
+        Node &n = nodes[id];
+        if (n.cached && n.samples &&
+            (config.settlement_samples_per_visit > 1 || n.completed.game_over())) {
+            return false;
+        }
+        State end = n.cached ? n.completed : n.state.apply(n.action, rng);
+        if (!n.cached && !n.state.random_action(n.action) && n.state.hidden() == 0) {
+            n.completed = end;
+            n.cached = true;
+        }
+        if (boundary.is_none() && !end.game_over()) {
+            request_state = end.next_round(rng);
+            pending = id;
+            return true;
+        }
+        int count = n.cached ? 1 : config.settlement_samples_per_visit;
+        auto total = settlement_value(end);
+        for (int i = 1; i < count; ++i) {
+            auto value = settlement_value(n.state.apply(n.action, rng));
+            total[0] += value[0];
+            total[1] += value[1];
+        }
+        record_boundary_samples(n, total, count);
+        return false;
     }
     bool advance() {
         if (pending >= 0) {
@@ -242,28 +307,11 @@ class Tree {
                 path.push_back(id);
                 Node &n = nodes[id];
                 if (n.kind == BOUNDARY) {
-                    if (n.cached && n.completed.game_over() && n.samples) {
-                        backup();
-                        break;
+                    if (evaluate_boundary(id)) {
+                        return true;
                     }
-                    State end;
-                    if (n.cached) {
-                        end = n.completed;
-                    } else {
-                        end = n.state.apply(n.action, rng);
-                        if (n.state.hidden() == 0 && !n.state.random_action(n.action)) {
-                            n.completed = end;
-                            n.cached = true;
-                        }
-                    }
-                    if (end.game_over()) {
-                        boundary_sample(n, end.terminal_value());
-                        backup();
-                        break;
-                    }
-                    request_state = end.next_round(rng);
-                    pending = id;
-                    return true;
+                    backup();
+                    break;
                 }
                 if (n.kind == CHANCE) {
                     id = outcome(n);
@@ -288,7 +336,7 @@ class Tree {
         Node &n = nodes[id];
         if (n.kind == BOUNDARY) {
             int p = request_state.player();
-            boundary_sample(n, {values[p], values[1 - p]});
+            record_boundary_samples(n, {values[p], values[1 - p]}, 1);
             backup();
         } else {
             try {

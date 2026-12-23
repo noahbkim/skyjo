@@ -1,7 +1,71 @@
 # Experiments and findings
 
+For previous results and open questions, start with the [experiment index](experiment-index/README.md).
 Use [example configurations](../configs/) and CLI `--help` for execution details.
-Keep new findings and JSON evidence beside the local run under `.runs/`.
+Keep the detailed report and JSON evidence beside the local run under `.runs/`.
+
+For independent local generation, reusable teacher snapshots, and automatic
+student fits, see [Continuous local self-play](continuous-selfplay.md).
+
+## Common experiment tasks
+
+Run these commands from the repository root with `uv run`. Use
+`uv run skyjo --help` for the main workflows. Training and comparison
+record the source revision and lockfile, so run them from an editable
+checkout. Use the saved artifacts when reviewing an existing run.
+
+| Task | Command | What you get |
+| --- | --- | --- |
+| Train a model | `skyjo train --config configs/smoke.toml` | Checkpoints, replay and metrics for a two-game smoke test |
+| Find recently updated runs | `skyjo status --limit 5` | Recorded state, stage, progress, and source file |
+| Check a particular experiment | `skyjo status RUN_DIR --json` | A small JSON record for each selected run |
+| Review fitting and throughput | `python report_training.py RUN_DIR` | Recent iterations from the training trajectory |
+| Summarize a saved matchup | `skyjo match RUN_DIR/comparison.json` | Wins, ties, score margin, and a paired win-credit interval |
+| Play a new matchup | `skyjo compare --control A.pth --variant B.pth` | Swapped-seat games and a comparison report |
+| Compare fits on fixed replay | `python run_offline_comparison.py --dataset DATASET --config A.toml --config B.toml` | Game-disjoint validation metrics for each fit |
+| Test sensitivity to discard counts | `python -m experiments.discard_validation.score CHECKPOINT OUTPUT.json [--grid] [--search]` | Policy and value across the [integer-count grid](../data/validation/discard-counts-v2/README.md) or the default [four-level panel](../data/validation/discard-counts-v1/README.md) |
+| Score a checkpoint on exact held-out endgames | `python -m experiments.endgame_validation.score CHECKPOINT OUTPUT.json [--visits N]` | Raw and searched full-game credit lost on [the frozen validation set](../data/validation/exact-endgames-v1/README.md), with 512 visits by default |
+| Check round and game endings, clears and giveaways | `python -m experiments.scenario_validation.score CHECKPOINT OUTPUT.json` | Policy accuracy, regret and response to threatened clears by rank on [reserved faceoff deals](../data/validation/scenarios-v1/README.md) |
+
+The older `python report_experiments.py status` and `match` commands call
+the same reporting functions as `skyjo status` and `skyjo match`.
+
+`status` looks for receipts in the direct children of `.runs/` and orders them
+by file modification time. Pass a nested run directory or its status file
+directly for a particular stage. The state and timestamp describe what the
+writer last recorded. Use the source file for details.
+
+For a matchup saved in blocks, select one contestant pair and one search
+protocol. For example, one fit seed of the local CP13 study can be analyzed
+from the four completed files in its directory.
+
+```sh
+blocks=.runs/cp13-vs-full-aux-20261206/matches/s1
+uv run skyjo match "$blocks"/block-*.json --json
+```
+
+The report uses 10,000 bootstrap draws of whole seat-swapped deals for its
+95% intervals. Set `--seed` to reproduce a particular draw sequence. Ties earn
+half credit. A positive control-minus-variant score margin favors the variant.
+When round counts are available, the per-round estimate and each bootstrap draw
+divide total score difference by total rounds. Both commands read local files
+and write their result to stdout. Python callers can import
+`collect_status` from `skyjo.analytics.experiment_status` and `summarize_reports`
+from `skyjo.analytics.match_reports`.
+
+For a new experiment, put the changed settings in a local recipe, reuse the
+generation or comparison command, then pass its saved output to the reporting
+command. Keep the experiment question, selected input paths, and interpretation
+beside the run. When another run needs the same calculation, put it in an
+importable module and check it against a saved result from the first run.
+
+## Recording a finding
+
+Give each study one dated bullet on the matching [index topic](experiment-index/README.md). Use the checkpoint or recipe name and the question someone will search for. Keep the headline, finding, and source link on one line so a text search returns the whole answer. See the [CP15 baseline and teacher comparisons](experiment-index/auxiliaries.md#do-extra-targets-improve-playing-strength) for completed and stopped examples.
+
+An open entry gives the comparator, planned endpoint, recorded stage, and links to the plan and available status receipt. A closed entry gives the measured result, sample size and uncertainty where applicable, and the takeaway or open question. Give the completed count for a stopped run. Index one-off diagnostics when writing up the measurement, even if they have no status file.
+
+The existing run README or final report is the long version. Lead it with why the study was run and what it found, then link the protocol, measurements, and replay when available. The [project skill](../.agents/skills/record-skyjo-experiment/SKILL.md) covers milestone updates, background handoffs, and closing entries from verified results.
 
 ## Shared and local configurations
 
@@ -16,7 +80,7 @@ extends = "../baseline.toml"
 workers = 8
 ```
 
-Pass that file to `distributed_main.py --config`. Inherited files and artifact
+Pass that file to `skyjo train --config`. Inherited files and artifact
 paths resolve relative to the file declaring them. Run records preserve the
 settings and source configs, including local overrides. Promote reusable changes
 back into the shared recipe.
@@ -67,18 +131,44 @@ supports claims only about its completed measurements.
 
 ## Continuation and recording
 
+Full-game checkpoint comparisons with at least one search player save a reusable
+training snapshot. Its path is in the report's `training_snapshot` field.
+The default checkpoint comparison CLI writes `faceoff-replay/snapshot.json`
+inside the run directory. Pass `--no-capture-training` to record scores only.
+The suite and warm-start comparison runners write a separate replay beside each
+match report. First-round comparisons and games between two policy-only players
+produce score reports.
+
+The history retains both players' moves and acting policies. Each search player's
+turn contributes a training row with a separate policy target derived from root
+visits at temperature one. A policy-only opponent's turns stay in the history
+and are skipped when building training rows. The visit target is also
+used when the player's usual target setting is legacy or completed-Q. The bank
+records the original search settings and which checkpoint played each seat.
+The win target uses the actual outcome, with half credit for ties. Keep both
+seat-swapped games together when splitting by deal and use fresh deals to
+evaluate later students. Combine competitive matchups and strong self-play
+checkpoints into one frozen training set with the [replay pool command](continuous-selfplay.md#reuse-competitive-games-across-runs).
+
+For a custom full-game face-off, pass a dedicated `capture_dir` to the Python
+or native `evaluate_checkpoints` call and retain the returned `training_snapshot`
+path. Use a separate directory for each matchup. The snapshot includes the game
+histories for deriving later auxiliary labels.
+
 Follow a new run with `tail -f <run-directory>/activity.log`. The trainer writes
 game statistics after self-play, loss metrics after fitting, and tactical checks
 after validation. During generation it reports an ETA after five minutes and
 then hourly. For a multi-stage experiment, pass the same `--activity-log PATH`
-to the training and checkpoint-comparison commands. The warm-start recipe does
-this automatically and writes all stages to its experiment directory.
+to the training and checkpoint-comparison commands.
 
 To fit a fresh model on existing replay before self-play, set
-`replay.initial_dataset` and `training.prefit_steps`. The CP37 comparison
-requires a built [native backend](../native_backend/README.md) and the archived
-teacher checkpoint, replay, resolved config and hash receipt. Run
-`uv run python run_warm_start.py plan` to inspect the inputs and budget.
+`replay.initial_dataset` and `training.prefit_steps`. Set
+`training.prefit_checkpoint_steps` to save intermediate weights.
+Use `uv run python run_warm_start_comparison.py --help` to compare saved
+milestones at equal amounts of new self-play. See the
+[warm-start findings](experiment-index/training.md) and the
+[original CP26 and CP37 recipes](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/src/skyjo/experiments/warm_start.py)
+for the historical budgets and private replay inputs.
 
 For a weights-only restart, set `bootstrap_checkpoint` instead of
 `initial_checkpoint`. This copies compatible model weights, permits changing
@@ -127,11 +217,13 @@ Git revision alone cannot reconstruct the executed source.
 
 Use `uv run python report_training.py RUN_DIR` for recent throughput, fit losses
 and the latest matched baseline. Add `--output DIR` to save the full JSON history.
-For older runs
-that predate direct activity logging, `watch_training.py RUN_DIR --follow`
-can reconstruct the journal from their published artifacts.
+New runs already write `activity.log`. To reconstruct a journal from older
+artifacts, use `skyjo.analytics.activity_log.write_activity_log` or see the
+[historical watcher](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/watch_training.py).
 
 ## Findings
+
+The [experiment index](experiment-index/README.md) brings the local studies and these topic reviews together.
 
 - [Score learning](findings/score-learning.md)
 - [Training progress and replay](findings/training-progress.md)

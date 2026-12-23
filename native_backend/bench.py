@@ -18,7 +18,7 @@ def benchmark(
     repeats: int = 1,
     save_replay: bool = False,
 ):
-    from poc.benchmark import benchmark as run
+    from native_backend.poc.benchmark import benchmark as run
 
     return run(
         checkpoint=checkpoint,

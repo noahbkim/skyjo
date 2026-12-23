@@ -1,56 +1,12 @@
 import numpy as np
 import pytest
 import torch
-from poc.search import action_policy, search
+from native_helpers import StableEvaluator, positions
 
+from native_backend.poc.search import action_policy, search
 from skyjo.engine import game as sj
 from skyjo.search.configuration import SearchConfig
-from skyjo.search.evaluator import Prediction
 from skyjo.search.runner import search as reference_search
-
-
-class StableEvaluator:
-    """Batch-independent, nonuniform predictions derived from visible state."""
-
-    def evaluate(self, states):
-        result = []
-        for state in states:
-            difference = (
-                sj.get_score(state, 1)
-                - sj.get_score(state, 0)
-                + 0.4 * (state.game[35] - state.game[34])
-            )
-            v = 0.5 + 0.4 * np.tanh(difference / 60)
-            value = np.roll(np.array([v, 1 - v], np.float32), state.turn % 2)
-            policy = sj.actions(state).astype(np.float32) * np.linspace(
-                1, 2, 28, dtype=np.float32
-            )
-            policy /= policy.sum()
-            result.append(Prediction(value, policy))
-        return result
-
-
-def positions():
-    rng = np.random.default_rng(839)
-    state = sj.start_round(sj.new(players=2, rng=rng), rng=rng)
-    found = []
-    while len(found) < 24:
-        if (
-            state.turn % 9 == 0
-            or state.countdown is not None
-            or sj.get_action(state) == 0
-        ):
-            found.append(state)
-        state = sj.apply_action(
-            state, int(rng.choice(np.flatnonzero(sj.actions(state)))), rng=rng
-        )
-        if sj.get_round_over(state):
-            state = (
-                sj.start_round(sj.new(players=2, rng=rng), rng=rng)
-                if sj.get_game_over(state)
-                else sj.start_next_round(state, rng=rng)
-            )
-    return found
 
 
 @pytest.mark.parametrize(
@@ -95,8 +51,7 @@ def test_search_matches_reference_statistics_policies_and_rng(
 def test_interactive_player_matches_reference_decision(
     rich_checkpoint, target_strategy
 ):
-    from poc.player import NativeSearchPlayer
-
+    from native_backend.poc.player import NativeSearchPlayer
     from skyjo.experiments.contestants import ContestantConfig, load_model, prepare
     from skyjo.simulation.decisions import get_decision
 
@@ -153,8 +108,7 @@ def test_interactive_player_matches_reference_decision(
 
 
 def test_native_interactive_auxiliaries_use_only_the_root_forward():
-    from poc.player import NativeSearchPlayer
-
+    from native_backend.poc.player import NativeSearchPlayer
     from skyjo.learning.skynet import RichBoardEquivariantSkyNet
 
     model = RichBoardEquivariantSkyNet(

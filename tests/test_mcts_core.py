@@ -5,28 +5,12 @@ import random
 
 import numpy as np
 import pytest
-from test_action_symmetry import board_state
+from helpers import UniformEvaluator, board_state, make_state
 
 from skyjo.engine import game as sj
 from skyjo.search import mcts
 from skyjo.search.evaluator import Prediction
 from skyjo.search.player import SearchPlayer
-
-
-class UniformEvaluator:
-    def evaluate(self, states):
-        return [
-            Prediction(
-                np.full(state.players, 1 / state.players, dtype=np.float32),
-                sj.actions(state).astype(np.float32) / sj.actions(state).sum(),
-            )
-            for state in states
-        ]
-
-
-def make_state():
-    rng = np.random.default_rng(10)
-    return sj.start_round(sj.new(players=2, top=sj.CARD_0), rng=rng)
 
 
 @pytest.mark.parametrize("exact_chance", [False, True])

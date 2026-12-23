@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
-from poc import _native
-from poc.search import make_batch, native_options
 
+from native_backend.poc import _native
+from native_backend.poc.search import make_batch, native_options
 from skyjo.search.configuration import SearchConfig
 
 
@@ -34,7 +34,7 @@ def test_empty_slot_result_is_an_exception_not_a_process_crash():
             """
 import resource
 from skyjo.search.configuration import SearchConfig
-from poc.search import make_batch
+from native_backend.poc.search import make_batch
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 try:
     make_batch(1, SearchConfig(), 4).result(0)
@@ -115,7 +115,7 @@ def test_invalid_prediction_in_later_row_preserves_all_pending_work():
 def test_state_adapter_does_not_wrap_large_turn_counters():
     from dataclasses import replace
 
-    from poc.state import pack, unpack
+    from native_backend.poc.state import pack, unpack
 
     state = unpack(_native.fresh(np.random.default_rng(1)))
     with pytest.raises(ValueError, match="int16"):

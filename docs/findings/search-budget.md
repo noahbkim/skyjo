@@ -144,8 +144,8 @@ Use existing tools for future work:
 
 - `run_search_diagnostics.py`: fixture-based discovery, values, visits and budget
   traces; extend the TOML plan instead of adding another runner.
-- `run_search_strategy_benchmark.py`: exact-endgame regret and frozen controls.
-- `run_checkpoint_comparison.py`: paired full games or `--first-round`; reuse the
+- [Frozen search checks](../search-benchmarks.md) for exact endgames and tactical controls.
+- `skyjo compare`: paired full games or `--first-round`; reuse the
   same checkpoint with different contestant settings to isolate search changes.
 - `run_train_epoch.py`: fixed-replay training and fitting diagnostics.
 

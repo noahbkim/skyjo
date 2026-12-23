@@ -38,9 +38,5 @@ def report_training(
     return report
 
 
-def main() -> None:
-    typer.run(report_training)
-
-
 if __name__ == "__main__":
-    main()
+    typer.run(report_training)

@@ -39,6 +39,7 @@ class TableScreen(Screen):
         ("l", "live", "Live"),
         ("escape", "setup", "Setup"),
         ("q", "app.quit", "Quit"),
+        Binding("u", "undo", "Undo", show=False),
         Binding("d", "human_draw", "Draw", show=False),
         Binding("t", "human_take", "Take", show=False),
         Binding("f", "flip_mode", "Flip", show=False),
@@ -55,6 +56,7 @@ class TableScreen(Screen):
         self.playing = session is not None
         self.timer = None
         self.busy = False
+        self.undo_pending = False
         self.proposal = None
         self.request_id = 0
         self.card_mode = sj.MASK_REPLACE
@@ -75,6 +77,8 @@ class TableScreen(Screen):
         with Horizontal(classes="toolbar", id="playback"):
             yield Button("◀", id="previous")
             yield Button("Next ▶", id="next")
+            if self.mode == "play":
+                yield Button(Text("Undo [u]"), id="undo", disabled=True)
             yield Button("Play", id="toggle-play")
             if self.mode != "play":
                 yield Select(
@@ -183,6 +187,8 @@ class TableScreen(Screen):
         self.query_one("#toggle-play", Button).label = (
             "Pause" if self.playing else "Play"
         )
+        if self.mode == "play":
+            self.query_one("#undo", Button).disabled = not self.can_undo
         human_hint = (
             "Your move — use the controls below the boards (scroll or Tab)."
             if self.session and self.at_live and self.session.human_turn
@@ -225,6 +231,37 @@ class TableScreen(Screen):
     @property
     def at_live(self):
         return self.cursor == len(self.saved.frames) - 1
+
+    @property
+    def can_undo(self):
+        return (
+            self.mode == "play"
+            and self.session is not None
+            and self.at_live
+            and self.session.can_undo
+            and not self.undo_pending
+        )
+
+    def action_undo(self):
+        if not self.can_undo:
+            return
+        if self.busy:
+            # The worker still owns the search RNG until it delivers its result.
+            self.undo_pending = True
+            self.message = "Undo requested. Waiting for the current search to finish…"
+            self.refresh_table()
+            return
+        self.undo_human_move()
+
+    def undo_human_move(self):
+        self.session.undo()
+        self.undo_pending = False
+        self.request_id += 1
+        self.proposal = None
+        self.cursor = len(self.saved.frames) - 1
+        self.message = "Move undone. Choose again."
+        self.persist()
+        self.refresh_table()
 
     def refresh_human_controls(self):
         active = self.session is not None and self.at_live and self.session.human_turn
@@ -341,6 +378,9 @@ class TableScreen(Screen):
         if request_id != self.request_id or not self.is_mounted:
             return
         self.busy = False
+        if self.undo_pending:
+            self.undo_human_move()
+            return
         self.proposal = decision
         if error:
             self.playing = False

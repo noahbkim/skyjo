@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up the Skyjo database each day
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 UTC
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

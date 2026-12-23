@@ -226,3 +226,14 @@ def test_mismatched_model_shape_is_rejected_before_any_parameter_changes(tmp_pat
     with pytest.raises(checkpoint.CheckpointFormatError, match="model parameters"):
         checkpoint.restore_checkpoint(payload, model=model, restore_rng=False)
     torch.testing.assert_close(model.weight, before, rtol=0, atol=0)
+
+
+def test_present_boundary_payload_must_be_a_checkpoint(tmp_path):
+    path = tmp_path / "actor.pth"
+    model, _, _ = make_training_objects()
+    checkpoint.save_checkpoint(path, model=model, optimizer=None)
+    payload = checkpoint.decode_checkpoint(path)
+    assert "boundary_value" not in payload
+    torch.save({**payload, "boundary_value": None}, path)
+    with pytest.raises(checkpoint.CheckpointFormatError, match="boundary value"):
+        checkpoint.decode_checkpoint(path)

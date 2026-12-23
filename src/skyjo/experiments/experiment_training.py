@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 class ObservationConfig:
     progress_interval_seconds: float = 0.0
     concept_interval: int = 5
+    behavior_probes: bool = False
 
     def __post_init__(self):
         if (

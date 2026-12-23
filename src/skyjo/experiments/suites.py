@@ -161,6 +161,7 @@ def launch_suite(
                 if c["seed"] == child["seed"] and c["variant"] == resolved["control"]
             )
             options = resolved["evaluation"]
+            path = recorder.path / f"comparison-{len(comparisons) + 1:03d}.json"
             report = evaluation.evaluate_checkpoints(
                 evaluation.EvaluationConfig(
                     contestants.ContestantConfig(
@@ -173,7 +174,8 @@ def launch_suite(
                     ),
                     seed_count=options["seed_count"],
                     seed=options["seed"],
-                )
+                ),
+                capture_dir=path.with_name(f"{path.stem}-replay"),
             ).to_dict()
             report.update(
                 variant=child["variant"],
@@ -184,7 +186,6 @@ def launch_suite(
                 variant_checkpoint_artifact_id=child["checkpoint"]["artifact_id"],
             )
             comparisons.append(report)
-            path = recorder.path / f"comparison-{len(comparisons):03d}.json"
             _json(path, report)
             recorder.register_artifact(path, kind="checkpoint_comparison", progress={})
             recorder.record_event(

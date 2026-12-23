@@ -1,4 +1,4 @@
-# Use with run_checkpoint_comparison.py --control-settings or --variant-settings.
+# Use with skyjo compare --control-settings or --variant-settings.
 mode = "search"
 iterations = 32
 temperature = 0.0

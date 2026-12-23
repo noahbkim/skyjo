@@ -46,6 +46,12 @@ class SearchContext:
     node_ids: Iterator[int] = dataclasses.field(default_factory=itertools.count)
 
     def __post_init__(self):
+        if self.config.settlement_samples_per_visit > 1 and not getattr(
+            self.boundary_evaluator, "fixed_settlement_value", False
+        ):
+            raise ValueError(
+                "Per-visit settlement sampling requires a pre-deal value evaluator"
+            )
         if self.components is None:
             object.__setattr__(self, "components", resolve_components(self.config))
         if self.root_session is None:
@@ -382,10 +388,13 @@ class RoundBoundaryNode:
 
     def evaluate_steps(self):
         """Pool fresh outcome evidence independently of traversal counts."""
+        per_visit = self.context.config.settlement_samples_per_visit
         first = self.deterministic_completed_state
         if first is not None:
-            if sj.get_game_over(first) and self.has_value_estimate:
+            if self.has_value_estimate and sj.get_game_over(first):
                 return Evidence(self.state_value.copy(), "exact")
+            if self.has_value_estimate and per_visit > 1:
+                return Evidence(self.state_value.copy(), "expectation")
         else:
             deterministic = not self.state.table[
                 :, :, :, sj.FINGER_HIDDEN
@@ -393,10 +402,14 @@ class RoundBoundaryNode:
             first = sj.apply_action(self.state, self.action, rng=self.context.rng)
             if deterministic:
                 self.deterministic_completed_state = first
-        samples = self.context.config.boundary_samples if not self.sample_count else 1
+        samples = per_visit
+        if per_visit == 1 and not self.has_value_estimate:
+            samples = self.context.config.boundary_samples
         if self.deterministic_completed_state is not None:
-            # A deterministic continuing ending still needs fresh next-deal values.
-            completed = [first] * (1 if sj.get_game_over(first) else samples)
+            # At a fixed settlement only the legacy next-opening forecast can vary.
+            if per_visit > 1 or sj.get_game_over(first):
+                samples = 1
+            completed = [first] * samples
         else:
             completed = [first] + [
                 sj.apply_action(self.state, self.action, rng=self.context.rng)

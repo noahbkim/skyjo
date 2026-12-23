@@ -103,8 +103,9 @@ Both modes propagate their updated mixtures through the same backup mechanism.
 
 The engine enumerates ordinary single-card chance outcomes. Round endings can
 reveal many hidden cards, so their sampling stays explicit. A round boundary
-remains a traversal leaf: its first visit evaluates `boundary_samples` outcomes,
-and each revisit evaluates one fresh outcome from the original pre-terminal state.
+is a traversal leaf. With the default settings its first visit evaluates
+`boundary_samples` outcomes and each revisit evaluates one fresh outcome from
+the original pre-terminal state.
 Each outcome is evaluated before averaging, including exact completed-game values
 and fractional tie credit. PUCT and ancestor mixtures use the pooled mean with
 equal weight per outcome. Boundary sample counts and ancestor visit counts
@@ -120,10 +121,16 @@ of `1/2`, while the boundary's pooled outcome estimate remains `1/3`. The two
 quantities intentionally measure different evidence. A refreshed historical
 estimate is never counted as a fresh return.
 
-Even a deterministic round ending may lead to an uncertain next deal: its
-completed state can be reused, but the evaluator must run on each revisit. Only
-provably deterministic game-terminal boundaries cache their exact result without
-further samples. A sampled terminal result alone does not prove determinism.
+A pre-deal score model also supports `settlement_samples_per_visit = 10` with
+`boundary_samples = 1`. On **each** traversal, search independently applies the
+same final action to the same public state ten times. Within each settlement the
+remaining cards follow the usual draws without replacement. Repeated settlements
+retain their probability weight. Exact terminal credits and predicted continuing
+credits are averaged together, with one traversal charged to the search budget.
+For a deterministic settlement the score evaluator can reuse one value throughout
+that tree. With the next-deal evaluator, even deterministic continuing scores
+require fresh opening draws. The real environment settles once and plays on.
+
 Symmetry grouping must respect deck-recycling safety, not just visible board
 equivalence. Search checks the unseen-card reserve at each expanded decision
 state instead of disabling grouping solely because the requested budget is large.

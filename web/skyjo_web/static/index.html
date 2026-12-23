@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#143e36">
+  <meta name="referrer" content="no-referrer">
+  <title>Skyjo</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-head">
+    <div class="nav-wrap">
+      <a class="brand" aria-label="Skyjo home" href="/"><span class="brand-mark" aria-hidden="true"></span>Skyjo</a>
+      <nav aria-label="Main"><a href="/" id="play-link">Game table</a><a href="/standings" id="scores-link">Standings</a></nav>
+      <button class="help-button" id="help" aria-label="How to play" title="How to play">?</button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div id="notice" role="status" aria-live="polite"></div>
+    <div id="screen"><p>Opening the table…</p></div>
+    <noscript>Turn on JavaScript to play Skyjo.</noscript>
+  </main>
+  <dialog id="rules">
+    <div class="dialog-title"><h2>How to play</h2><button class="close" data-close aria-label="Close">×</button></div>
+    <p>Finish with the fewest points. The game ends after a round takes either player to 100 points or more.</p>
+    <ol class="rule-list">
+      <li><strong>Reveal two cards.</strong> Your first card is already face up. Choose the card directly below it or to its right.</li>
+      <li><strong>Draw from the deck.</strong> Tap a highlighted face-down card to discard your draw and flip that card.</li>
+      <li><strong>Keep your draw.</strong> Tap the drawn card or its Keep label, then tap a highlighted card to replace it. Tap the discard pile to switch back before choosing a card.</li>
+      <li><strong>Take the top discard.</strong> Tap the discard pile at the start of your turn, then choose a card on your board to replace.</li>
+      <li><strong>Clear a column.</strong> Three matching face-up cards in one column leave the table and score zero.</li>
+      <li><strong>Close the round.</strong> Once a board is fully revealed, the other player gets one last turn. The player who closed the round doubles their round points if they tie or lose that round.</li>
+    </ol>
+    <h3>Undo a choice</h3>
+    <p>You have two undos per game. Each takes back your last choice and any AI reply. Future draws, reveals, and AI choices can change. You can undo a round’s last choice until you deal the next round. Finishing or resigning ends the game.</p>
+    <h3 id="no-progress-rule" tabindex="-1">No-progress house rule</h3>
+    <p>You and the AI each have a separate count of turns without a reveal. Flip a face-down card or replace one to reset your count. Swapping a face-up card leaves your count running. Drawing or taking a card is only the first half of a turn.</p>
+    <p>You can go 20 of your own turns without a reveal. Finish a 21st and the other player gets one final turn. At scoring, each player over the limit doubles their round points. A player’s points can double only once. Cards turned over automatically for scoring don’t reset either count.</p>
+    <button class="action" data-close>Back to table</button>
+  </dialog>
+  <dialog id="resign">
+    <div class="dialog-title"><h2>Resign this game?</h2><button class="close" data-close aria-label="Close">×</button></div>
+    <p>Resigning records a loss. You can close the tab and resume this game later.</p>
+    <div class="button-row"><button class="action" data-close>Keep playing</button><button class="secondary danger" id="confirm-resign">Resign game</button></div>
+  </dialog>
+</body>
+</html>

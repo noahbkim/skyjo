@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from test_mcts_core import UniformEvaluator, make_state
+from helpers import UniformEvaluator, make_state
 
 from skyjo.engine import game
 from skyjo.experiments.search_diagnostics import model_diagnostic, run_search, summarize
@@ -215,8 +215,7 @@ def test_traced_diagnostics_reject_unimplemented_replica_aggregation():
 
 @pytest.mark.parametrize("exact_chance", [False, True])
 def test_symmetry_restart_discards_abandoned_trace_but_counts_its_work(exact_chance):
-    from test_action_symmetry import board_state, with_slack
-    from test_mcts_symmetry import FixedEvaluator
+    from helpers import FixedEvaluator, board_state, with_slack
 
     from skyjo.experiments.search_positions import Position
 

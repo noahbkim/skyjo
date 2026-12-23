@@ -29,6 +29,7 @@ def generate(
         raise ValueError("games and concurrency must be positive")
     concurrency = min(concurrency, games)
     batch = make_batch(concurrency, config, iterations)
+    boundary = getattr(inference, "boundary", None)
     slots = {}
     completed = []
     next_index = first_index
@@ -49,7 +50,7 @@ def generate(
         )
         state = next(game)
         slots[slot] = (game, index, game_seed, streams)
-        batch.set(slot, pack(state), streams.search)
+        batch.set(slot, pack(state), streams.search, boundary)
 
     for slot in range(concurrency):
         fill(slot)
@@ -75,7 +76,7 @@ def generate(
                 game, index, game_seed, streams = slots[slot]
                 try:
                     state = game.send(decision)
-                    batch.set(slot, pack(state), streams.search)
+                    batch.set(slot, pack(state), streams.search, boundary)
                 except StopIteration as end:
                     completed.append(GeneratedGame(index, game_seed, end.value))
                     fill(slot)

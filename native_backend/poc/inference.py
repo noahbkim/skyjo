@@ -2,9 +2,31 @@
 
 import time
 from enum import Enum
+from functools import lru_cache
 
 import numpy as np
 import torch
+
+from skyjo.experiments.contestants import boundary_for_model
+from skyjo.learning.boundary_inference import fixed_seat_values
+from skyjo.learning.score_surface import SmoothScoreSurface
+
+
+def cached_boundary(model):
+    """Cache only the frozen head value; search still samples each settlement."""
+    if model is None:
+        return None
+    if isinstance(model, SmoothScoreSurface):
+        from .backend import native
+
+        return native.SmoothScoreSurface(model.parameters)
+
+    @lru_cache(maxsize=65_536)
+    def evaluate(score0, score1, starter):
+        credits = fixed_seat_values(model, [(score0, score1)], [starter])
+        return tuple(map(float, credits[0]))
+
+    return evaluate
 
 
 class InferenceBackend(str, Enum):
@@ -20,9 +42,10 @@ class Inference:
     observation batch against PyTorch. No backend silently falls back to another.
     """
 
-    def __init__(self, model, *, backend: str = "torch"):
+    def __init__(self, model, *, backend: str = "torch", boundary_checkpoint=None):
         self.backend = InferenceBackend(backend)
         self.model = model.eval()
+        self.boundary = cached_boundary(boundary_for_model(model, boundary_checkpoint))
         self.seconds = 0.0
         self.calls = 0
         self.positions = 0

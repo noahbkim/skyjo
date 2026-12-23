@@ -9,12 +9,23 @@ from .state import Snapshot, TrainingState
 
 class RunArtifacts:
     def __init__(
-        self, recorder, replay_path: Path, *, initial_dataset=None, dataset_id=None
+        self,
+        recorder,
+        replay_path: Path,
+        *,
+        initial_dataset=None,
+        dataset_id=None,
+        behavior_probes=False,
     ):
         self.recorder = recorder
         self.replay_path = replay_path
         self.replay_artifact = None
         self.previous_dataset_id = dataset_id
+        self.behavior_probes = None
+        if behavior_probes:
+            from .checkpoint_probes import CheckpointProbes
+
+            self.behavior_probes = CheckpointProbes()
         self.initial_buffer = (
             None
             if initial_dataset is None
@@ -40,7 +51,7 @@ class RunArtifacts:
         if self.recorder is not None:
             artifact_id = self.recorder.register_artifact(
                 path,
-                kind="checkpoint",
+                kind="prefit_checkpoint" if role == "prefit" else "checkpoint",
                 progress=state.point(),
                 metadata={"role": role},
             )
@@ -52,7 +63,10 @@ class RunArtifacts:
                     "role": role,
                 },
             )
-        return Snapshot(path, artifact_id)
+        snapshot = Snapshot(path, artifact_id)
+        if self.behavior_probes is not None:
+            self.behavior_probes.save(snapshot, state, role, self.recorder)
+        return snapshot
 
     def save_replay(
         self,

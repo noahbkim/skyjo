@@ -3,9 +3,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
-from poc.inference import Inference
-from test_search import positions
+from native_helpers import positions
 
+from native_backend.poc.inference import Inference
 from skyjo.experiments.contestants import load_model
 from skyjo.learning import skynet
 from skyjo.learning.batches import states_to_batch
@@ -53,6 +53,27 @@ def test_specialization_respects_the_supplied_action_mask(rich_model):
     actual = Inference(rich_model, backend="native")(*data)
     for a, b in zip(expected, actual, strict=True):
         np.testing.assert_allclose(a, b, atol=2e-6, rtol=2e-5)
+
+
+def test_legal_output_pruning_preserves_masked_policy_and_value(rich_model):
+    batch = states_to_batch(positions())
+    masks = batch.action_masks.copy()
+    for mask in masks:
+        # Exercise non-contiguous card slots, including across column boundaries.
+        mask[np.flatnonzero(mask)[1::2]] = 0
+    model = Inference(rich_model, backend="native").native
+    card_actions = masks[:, 4:].any(axis=1)
+    assert card_actions.any() and not card_actions.all()
+    for selection in (~card_actions, card_actions, slice(None)):
+        inputs = (
+            batch.spatial_inputs[selection],
+            batch.non_spatial_inputs[selection],
+            masks[selection],
+        )
+        expected = model.evaluate(*inputs)
+        actual = model.evaluate(*inputs, legal_outputs_only=True)
+        for dense, pruned in zip(expected, actual, strict=True):
+            np.testing.assert_allclose(pruned, dense, atol=2e-6, rtol=2e-5)
 
 
 @pytest.mark.parametrize(

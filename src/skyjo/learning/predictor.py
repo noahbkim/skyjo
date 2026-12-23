@@ -85,6 +85,16 @@ class _RootPredictor:
         return self.predictor.evaluate(states, diagnostic_root=self.root)
 
 
+def greedy_policy_action(
+    state: sj.Skyjo, policy: np.ndarray, *, group_actions: bool
+) -> int:
+    """Select as in policy-only play, counting equivalent slots together when configured."""
+    groups = ActionGroups.from_state(state, merge=group_actions)
+    representatives = np.asarray(groups.representatives)
+    mass = groups.aggregate(policy)
+    return int(representatives[mass[representatives].argmax()])
+
+
 class PolicyPlayer:
     """Greedy policy play in the model's action or group probability space."""
 
@@ -109,10 +119,10 @@ class PolicyPlayer:
         prediction = predictions[0]
         legal = np.flatnonzero(sj.actions(state))
         probabilities = np.zeros(sj.MASK_SIZE, dtype=np.float32)
-        groups = ActionGroups.from_state(state, merge=self.group_actions)
-        priors = groups.aggregate(prediction.policy)
-        choices = np.asarray(groups.representatives)
-        probabilities[choices[priors[choices].argmax()]] = 1
+        choice = greedy_policy_action(
+            state, prediction.policy, group_actions=self.group_actions
+        )
+        probabilities[choice] = 1
         return PlayerDecision(
             probabilities,
             (

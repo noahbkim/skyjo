@@ -2,14 +2,11 @@
 
 import logging
 import time
-from contextlib import contextmanager
-from functools import partial
 
-from skyjo.experiments.contestants import ContestantConfig
-from skyjo.learning import models
+from skyjo.experiments.contestants import ContestantConfig, model_from_weights
 
 from .generation import generate
-from .inference import Inference, InferenceBackend
+from .inference import Inference
 
 
 def play_games_locally(
@@ -27,6 +24,7 @@ def play_games_locally(
     concurrent_games=1,
     *,
     inference_backend="native",
+    boundary_payload=None,
 ):
     """Match the existing worker contract, including global game identities."""
     if (
@@ -35,17 +33,20 @@ def play_games_locally(
         or fast_search_iterations != 0
         or full_search_probability != 1.0
         or model_player_config.mode != "search"
-        or model_player_config.boundary_checkpoint is not None
     ):
         raise ValueError("Native actors require standard two-player full-budget search")
-    model = models.build(
+    model = model_from_weights(
         model_settings,
+        model_state_dict,
         players=players,
-        device="cpu",
         auxiliary_objectives=auxiliary_objectives,
+        boundary_payload=boundary_payload,
     )
-    model.load_state_dict(model_state_dict, strict=True)
-    inference = Inference(model, backend=inference_backend)
+    inference = Inference(
+        model,
+        backend=inference_backend,
+        boundary_checkpoint=model_player_config.boundary_checkpoint,
+    )
     started = time.perf_counter()
     generated, timings = generate(
         inference,
@@ -69,23 +70,3 @@ def play_games_locally(
         timings["native_seconds"],
     )
     return generated
-
-
-@contextmanager
-def native_actors(inference_backend="native"):
-    """Select native game workers for a single training run.
-
-    The pool pickles a top-level worker plus an explicit backend argument;
-    spawned processes never depend on inheriting a parent's patched globals.
-    """
-    from skyjo.experiments import generation
-
-    backend = InferenceBackend(inference_backend).value
-    original = generation.play_games_locally
-    generation.play_games_locally = partial(
-        play_games_locally, inference_backend=backend
-    )
-    try:
-        yield
-    finally:
-        generation.play_games_locally = original

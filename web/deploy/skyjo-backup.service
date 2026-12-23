@@ -1,0 +1,20 @@
+[Unit]
+Description=Save a daily Skyjo database backup
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=skyjo
+EnvironmentFile=/etc/skyjo/backup.env
+ExecStart=/usr/bin/python3 /opt/skyjo/bin/backup.py
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+NoNewPrivileges=yes
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=10min

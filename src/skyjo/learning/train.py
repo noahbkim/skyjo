@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import time
+from collections.abc import Callable
 
 import numpy as np
 import torch
@@ -236,6 +237,7 @@ def train_steps(
     *,
     sampling_rng: np.random.Generator,
     learning_rate_schedule: CosineLearningRate | None = None,
+    after_step: Callable[[int], None] | None = None,
 ) -> list[losses.LossDetails]:
     """Run exactly ``optimizer_steps`` updates sampled from the replay buffer."""
     if optimizer_steps < 0:
@@ -262,6 +264,8 @@ def train_steps(
         )
         gradient_scales = None
         loss_details.append(step_loss_details)
+        if after_step is not None:
+            after_step(step + 1)
     return loss_details
 
 
