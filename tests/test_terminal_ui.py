@@ -148,6 +148,80 @@ def test_setup_human_action_and_replay_navigation(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
+def test_live_undo_replaces_the_autosaved_line_after_a_bot_reply(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    preset = tmp_path / "random.toml"
+    save_preset(MatchConfig(seed=0), preset)
+
+    async def scenario():
+        app = SkyjoApp(preset=preset)
+        async with app.run_test(size=(100, 40)) as pilot:
+            assert await pilot.click("#play")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            screen = app.screen
+            screen.playing = False
+            opening = recording.to_dict(screen.saved)
+            screen.human_action(sj.MASK_FLIP_SECOND_RIGHT)
+            screen.action_next()
+            await app.workers.wait_for_complete()
+            screen.action_next()
+            assert len(screen.saved.frames) == 3
+
+            await pilot.press("left", "u")
+            assert screen.cursor == 1
+            assert len(screen.saved.frames) == 3
+            await pilot.press("l")
+            assert await pilot.click("#undo")
+            assert screen.at_live and screen.query_one("#human-controls").display
+            assert recording.to_dict(recording.load(screen.output_path)) == opening
+            screen.human_action(sj.MASK_FLIP_SECOND_BELOW)
+            saved = recording.load(screen.output_path)
+            assert len(saved.frames) == 2
+            assert saved.frames[0].action == sj.MASK_FLIP_SECOND_BELOW
+
+    asyncio.run(scenario())
+
+
+def test_undo_during_search_discards_the_pending_reply(tmp_path):
+    finish = threading.Event()
+
+    class SlowPlayer(RandomPlayer):
+        def get_decision(self, state, *, diagnostics=True):
+            finish.wait(10)
+            return super().get_decision(state, diagnostics=diagnostics)
+
+    async def scenario():
+        session = GameSession(
+            [None, SlowPlayer()], seed=0, metadata=[{"name": "You"}, {"name": "Bot"}]
+        )
+        app = SkyjoApp()
+        async with app.run_test() as pilot:
+            screen = TableScreen(
+                session.recording,
+                session=session,
+                mode="play",
+                output_path=tmp_path / "pending.json",
+            )
+            app.push_screen(screen)
+            await pilot.pause()
+            screen.human_action(sj.MASK_FLIP_SECOND_RIGHT)
+            screen.action_next()
+            assert screen.busy
+            try:
+                await pilot.press("u")
+                screen.action_next()
+            finally:
+                finish.set()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert screen.playing and screen.at_live and session.human_turn
+            assert screen.proposal is None
+            assert len(recording.load(screen.output_path).frames) == 1
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("pause_search", [False, True])
 def test_live_reply_while_reviewing_history(tmp_path, pause_search):
     ready = threading.Event()

@@ -103,6 +103,72 @@ def test_human_actions_and_legacy_player_distributions_are_checked():
         session.advance(PlayerDecision(np.zeros(sj.MASK_SIZE)))
 
 
+def test_undo_rewinds_human_choices_and_reproduces_searched_replies():
+    bot = SearchPlayer(
+        UniformEvaluator(),
+        8,
+        config=SearchConfig(dirichlet_epsilon=0.25),
+        rng=np.random.default_rng(45),
+    )
+    session = GameSession(
+        [None, bot], seed=0, metadata=[{"name": "Human"}, {"name": "Search"}]
+    )
+    history = session.recording
+    opening = recording.to_dict(history)
+    action_rng = session.streams.actions.bit_generator.state
+    with pytest.raises(ValueError):
+        session.advance(action=sj.MASK_DRAW)
+    assert not session.can_undo
+    with pytest.raises(ValueError):
+        session.undo()
+
+    def play_opening(action):
+        session.advance(action=action)
+        while not session.human_turn:
+            session.advance(session.propose())
+
+    play_opening(sj.MASK_FLIP_SECOND_RIGHT)
+    after_reply = recording.to_dict(history)
+    session.advance(action=sj.MASK_DRAW)
+    session.undo()
+    assert recording.to_dict(history) == after_reply
+    assert session.can_undo
+    session.undo()
+    assert recording.to_dict(history) == opening
+    assert not session.can_undo
+    assert session.streams.actions.bit_generator.state == action_rng
+
+    play_opening(sj.MASK_FLIP_SECOND_RIGHT)
+    assert recording.to_dict(history) == after_reply
+    session.undo()
+    play_opening(sj.MASK_FLIP_SECOND_BELOW)
+    assert history.frames[0].action == sj.MASK_FLIP_SECOND_BELOW
+    assert history.frames[-1].action is None
+
+
+@pytest.mark.parametrize("event", ["round_end", "game_end"])
+def test_undo_reopens_the_decision_that_ended_a_round_or_game(event):
+    session = GameSession([None, None], seed=0, metadata=[{"name": "A"}, {"name": "B"}])
+    choices = np.random.default_rng(0)
+    history = session.recording
+    while history.frames[-1].event != event:
+        if sj.get_round_over(session.state):
+            session.advance()
+        else:
+            action = int(choices.choice(np.flatnonzero(sj.actions(session.state))))
+            session.advance(action=action)
+    if event == "round_end":
+        session.advance()  # Include the following deal in the takeback.
+    expected = recording.to_dict(history)
+    session.undo()
+    assert session.human_turn
+    assert history.frames[-1].action is None
+    session.advance(action=action)
+    if event == "round_end":
+        session.advance()
+    assert recording.to_dict(history) == expected
+
+
 def test_independent_training_policy_survives_recording_and_legacy_loading():
     session = random_session()
     actions = np.flatnonzero(sj.actions(session.state))
@@ -463,6 +529,10 @@ def test_model_seats_load_checkpoints_and_produce_distinct_diagnostics(
             "Raw round points",
             "Doubling probability",
         )
+        assert [row[0] for row in decision.diagnostics[0].rows] == [1, 2]
+    session.advance(search_decision)
+    restored = recording.from_dict(recording.to_dict(session.recording))
+    assert restored.frames[1].decision.diagnostics == search_decision.diagnostics
     assert (
         session.recording.players[0]["checkpoint_sha256"]
         == session.recording.players[1]["checkpoint_sha256"]

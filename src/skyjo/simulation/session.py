@@ -18,6 +18,16 @@ class GameSession:
             raise ValueError("Expected 2–8 players with matching metadata")
         self.players = tuple(players)
         self.streams = GameRandomStreams.from_seed(seed)
+        self._undo_rngs = [
+            self.streams.environment,
+            self.streams.actions,
+            self.streams.search,
+        ]
+        for player in self.players:
+            rng = getattr(player, "rng", None)
+            if isinstance(rng, np.random.Generator):
+                self._undo_rngs.append(rng)
+        self._undo_points: list[tuple[int, list[dict]]] = []
         state = sj.start_round(
             sj.new(players=len(players), rng=self.streams.environment),
             rng=self.streams.environment,
@@ -34,6 +44,20 @@ class GameSession:
             not sj.get_round_over(self.state)
             and self.players[sj.get_player(self.state)] is None
         )
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo_points)
+
+    def undo(self) -> None:
+        """Restore the last human decision after any outstanding proposal finishes."""
+        if not self.can_undo:
+            raise ValueError("No human move to undo")
+        index, rng_states = self._undo_points.pop()
+        for rng, state in zip(self._undo_rngs, rng_states, strict=True):
+            rng.bit_generator.state = state
+        frames = self.recording.frames
+        frames[index:] = [replace(frames[index], action=None, decision=None)]
 
     def propose(self, *, diagnostics=True) -> PlayerDecision:
         """May run in a worker; call only once for the current decision."""
@@ -56,6 +80,7 @@ class GameSession:
             state = sj.start_next_round(self.state, rng=self.streams.environment)
             self.recording.frames.append(make_frame(state, frame.round_number + 1))
             return
+        undo_point = None
         if self.human_turn:
             if (
                 decision is not None
@@ -67,6 +92,10 @@ class GameSession:
             probabilities = np.zeros(sj.MASK_SIZE, dtype=np.float32)
             probabilities[action] = 1
             decision = PlayerDecision(probabilities)
+            undo_point = (
+                len(self.recording.frames) - 1,
+                [deepcopy(rng.bit_generator.state) for rng in self._undo_rngs],
+            )
         else:
             if decision is None or action is not None:
                 raise ValueError("An automated turn requires a player decision")
@@ -79,3 +108,5 @@ class GameSession:
             frame, action=action, decision=deepcopy(decision)
         )
         self.recording.frames.append(make_frame(state, frame.round_number))
+        if undo_point is not None:
+            self._undo_points.append(undo_point)
