@@ -16,19 +16,6 @@ VERSION = "skyjo-scenarios-v1"
 SHA256 = "947fa0500794ad73f4adf9e8352c8f8974965e6e2c268015dfac70c85581feca"
 
 
-def encode(state):
-    if state.players != 2 or state.pending_card is not None or np.any(state.deck < 0):
-        raise ValueError("Expected public two-player state")
-    game.validate(state)
-    return {
-        "game": state.game.tolist(),
-        "cards": game.get_table(state).argmax(-1).tolist(),
-        "deck": state.deck.tolist(),
-        "turn": state.turn,
-        "countdown": state.countdown,
-    }
-
-
 def decode(data):
     fields = dict(data)
     cards = np.array(fields.pop("cards"))

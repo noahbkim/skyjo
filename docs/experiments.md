@@ -211,9 +211,9 @@ Git revision alone cannot reconstruct the executed source.
 
 Use `uv run python report_training.py RUN_DIR` for recent throughput, fit losses
 and the latest matched baseline. Add `--output DIR` to save the full JSON history.
-For older runs
-that predate direct activity logging, `watch_training.py RUN_DIR --follow`
-can reconstruct the journal from their published artifacts.
+New runs already write `activity.log`. To reconstruct a journal from older
+artifacts, use `skyjo.analytics.activity_log.write_activity_log` or see the
+[historical watcher](https://github.com/noahbkim/skyjo/blob/7ad5cd08fee76c7155a770cfa3e636d2cc174037/watch_training.py).
 
 ## Findings
 

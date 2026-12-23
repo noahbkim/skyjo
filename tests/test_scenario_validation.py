@@ -33,7 +33,6 @@ def test_acquisition_uses_visible_draw_and_separate_objectives():
     state = last_draw((82, 73))
     result = endings.acquisition(state)
     assert "game" not in result
-    assert endings.labels(state, "game") is None
     assert "game" in endings.placements(game.take(state))
     terminal = endings.acquisition(last_draw((88, 89)))
     np.testing.assert_array_equal(terminal["game"], [[4, 2, 6], [0, 0, 12]])

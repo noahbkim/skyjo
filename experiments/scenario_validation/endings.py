@@ -66,31 +66,3 @@ def acquisition(state):
     if not np.all(result["round"].sum(axis=1) == perm(pool, hidden + 1)):
         raise ValueError("Incomplete draw-or-take distribution")
     return result
-
-
-def labels(state, objective):
-    """Return exact labels, omitting a match ending if any branch continues."""
-    phase = game.get_action(state)
-    totals = (
-        acquisition(state) if phase == game.ACTION_DRAW_OR_TAKE else placements(state)
-    )
-    if objective not in totals:
-        return None
-    legal = np.flatnonzero(game.actions(state))
-    labels = {}
-    for key in ("round", "margin") if objective == "round" else ("game",):
-        values = units(key, totals[key])
-        labels[key] = {
-            "totals": totals[key].tolist(),
-            "optimal": legal[values == values.max()].tolist(),
-        }
-    return {
-        "family": objective,
-        "phase": {
-            game.ACTION_DRAW_OR_TAKE: "draw_or_take",
-            game.ACTION_FLIP_OR_REPLACE: "place_after_draw",
-            game.ACTION_REPLACE: "place_after_take",
-        }[phase],
-        "assignments": int(totals["round"][0].sum()),
-        "labels": labels,
-    }

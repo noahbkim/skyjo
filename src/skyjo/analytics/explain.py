@@ -75,6 +75,10 @@ def create_potential_clear_equal_position(top_card: int = sj.CARD_P10) -> sj.Sky
     return state
 
 
+def create_random_potential_clear_position(rng: np.random.Generator) -> sj.Skyjo:
+    return create_potential_clear_equal_position(int(rng.integers(0, sj.CARD_SIZE)))
+
+
 def _target(value: float, action: int | slice) -> dict[str, np.ndarray]:
     policy = np.zeros(sj.MASK_SIZE, dtype=np.float32)
     policy[action] = 1

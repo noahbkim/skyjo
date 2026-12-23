@@ -13,12 +13,10 @@ import time
 import typing
 from functools import partial
 
-import numpy as np
 import torch
 import torch.multiprocessing as mp
 
 from skyjo.analytics import explain, game_stats
-from skyjo.engine import game as sj
 from skyjo.experiments import (
     experiment_config,
     experiment_training,
@@ -172,7 +170,7 @@ def train_self_play(
         settings.auxiliary_objectives.weights,
     )
     start_state_generator = (
-        create_random_potential_clear_position
+        explain.create_random_potential_clear_position
         if settings.generation.start_state == "potential_clear"
         else None
     )
@@ -504,12 +502,6 @@ def train_self_play(
         state.snapshot,
         state.point(),
         phase_totals,
-    )
-
-
-def create_random_potential_clear_position(rng: np.random.Generator) -> sj.Skyjo:
-    return explain.create_potential_clear_equal_position(
-        int(rng.integers(0, sj.CARD_SIZE))
     )
 
 

@@ -17,9 +17,9 @@ from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
+from skyjo.analytics.explain import create_random_potential_clear_position
 from skyjo.experiments import experiment_config, generation, runs, selfplay_bank
 from skyjo.experiments.contestants import ContestantConfig, checkpoint_model_settings
-from skyjo.experiments.selfplay_training import create_random_potential_clear_position
 from skyjo.learning import checkpoint as checkpoints
 
 logger = logging.getLogger(__name__)
