@@ -1,7 +1,10 @@
 import json
 
 import pytest
+from typer.testing import CliRunner
 
+import report_experiments
+from skyjo import cli
 from skyjo.analytics.match_reports import summarize_reports
 
 
@@ -112,3 +115,11 @@ def test_legacy_and_wrapped_native_report_are_read_individually(tmp_path):
     }
     path.write_text(json.dumps(report))
     assert summarize_reports([path])["first_round"] is None
+
+
+def test_match_commands_emit_the_same_json_as_the_python_report(tmp_path):
+    path = block(tmp_path, "block.json", 42)
+    for app in (cli.app, report_experiments.app):
+        result = CliRunner().invoke(app, ["match", str(path), "--json"])
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == summarize_reports([path])

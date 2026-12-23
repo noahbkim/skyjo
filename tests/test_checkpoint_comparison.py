@@ -12,10 +12,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-import typer
 from typer.testing import CliRunner
 
-import run_checkpoint_comparison as cli
+from skyjo import cli
 from skyjo.engine import game as sj
 from skyjo.experiments import contestants, evaluation
 from skyjo.experiments.contestants import ContestantConfig
@@ -298,11 +297,10 @@ merge_symmetric_actions = false
         assert [game["round_scores"] for game in serial["games"]] == observed_scores
         assert len(observed_scores) == 4
     assert_runtime_unchanged(saved, threads)
-    app = typer.Typer()
-    app.command()(cli.compare)
     result = CliRunner().invoke(
-        app,
+        cli.app,
         [
+            "compare",
             "--control",
             str(model_checkpoint),
             "--control-settings",
@@ -327,6 +325,9 @@ merge_symmetric_actions = false
     )
     assert result.exit_code == 0, result.output
     (run_path,) = (tmp_path / "runs").iterdir()
+    assert (
+        json.loads((run_path / "run.json").read_text())["entrypoint"] == "skyjo compare"
+    )
     report = json.loads((run_path / "comparison.json").read_text())
     if first_round:
         assert "training_snapshot" not in report
@@ -384,8 +385,7 @@ def test_abrupt_parallel_worker_exit_fails_recorded_run(tmp_path, model_checkpoi
     driver.write_text(
         "import os\nfrom pathlib import Path\nimport sys\n"
         "from skyjo.experiments import evaluation\n"
-        f"sys.path.insert(0, {str(ROOT)!r})\n"
-        "import run_checkpoint_comparison as cli\n"
+        "from skyjo import cli\n"
         "def abort_game(job):\n    os._exit(17)\n"
         "if __name__ == '__main__':\n"
         "    evaluation._play_worker_game = abort_game\n"

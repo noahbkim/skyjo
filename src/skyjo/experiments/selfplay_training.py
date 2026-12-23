@@ -518,6 +518,7 @@ def launch(
     runs_dir: pathlib.Path = pathlib.Path(".runs"),
     *,
     repository: pathlib.Path,
+    entrypoint: str = "skyjo.experiments.selfplay_training.launch",
     allow_dirty: bool = False,
     activity_path: pathlib.Path | None = None,
     worker: typing.Callable[..., list[GeneratedGame]] = play_games_locally,
@@ -566,7 +567,7 @@ def launch(
         input_path=config,
         input_bytes=input_bytes,
         configuration=resolved,
-        entrypoint="distributed_main.py:launch",
+        entrypoint=entrypoint,
         activity_path=activity_path,
         invocation=[
             "--config",

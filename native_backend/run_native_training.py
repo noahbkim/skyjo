@@ -55,6 +55,7 @@ def launch(
         config,
         runs_dir,
         repository=repository,
+        entrypoint="native_backend/run_native_training.py:launch",
         activity_path=activity_log,
         worker=partial(play_games_locally, inference_backend=backend),
         save_replay=audited_replay_saver(config, audit_dir, inference_backend=backend),

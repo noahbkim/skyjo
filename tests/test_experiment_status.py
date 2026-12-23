@@ -2,7 +2,10 @@ import json
 import os
 
 import pytest
+from typer.testing import CliRunner
 
+import report_experiments
+from skyjo import cli
 from skyjo.analytics.experiment_status import collect_status
 
 
@@ -100,3 +103,20 @@ def test_missing_and_invalid_receipts_identify_the_source(tmp_path):
     source.write_text("{")
     with pytest.raises(ValueError, match=str(source)):
         collect_status([tmp_path])
+
+
+def test_reporting_does_not_need_a_checkout(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "site-packages/skyjo/cli.py"))
+    (tmp_path / "status.json").write_text('{"state":"running"}')
+    runner = CliRunner()
+    for app in (cli.app, report_experiments.app):
+        result = runner.invoke(app, ["status", str(tmp_path), "--json"])
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == collect_status([tmp_path])
+    for args in (
+        ["train", "--config", "recipe.toml"],
+        ["compare", "--control", "a.pth"],
+    ):
+        result = runner.invoke(cli.app, args)
+        assert result.exit_code == 2
+        assert "Git checkout" in result.output
