@@ -1,15 +1,40 @@
+#pragma once
+
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CARD_VALUES {-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
-#define CARD_COUNTS {5, 10, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}
+#ifndef CARD_VALUES
+#define CARD_VALUES -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+#endif
+
+#ifndef CARD_COUNTS
+#define CARD_COUNTS 5, 10, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+#endif
+
+#ifndef ROW_COUNT
 #define ROW_COUNT 3
+#endif
+
+#ifndef COLUMN_COUNT
 #define COLUMN_COUNT 4
+#endif
+
+#ifndef PLAYER_MAX
 #define PLAYER_MAX 8
+#endif
 
 #define FINGER_COUNT (ROW_COUNT * COLUMN_COUNT)
-#define CARD_COUNT (sizeof((uint8_t[])CARD_COUNTS) / sizeof(uint8_t))
+#define CARD_VALUE_COUNT (sizeof((int16_t[]){CARD_VALUES}) / sizeof(int16_t))
+#define CARD_COUNT_COUNT (sizeof((uint8_t[]){CARD_COUNTS}) / sizeof(uint8_t))
+
+static_assert(CARD_VALUE_COUNT == CARD_COUNT_COUNT, "values must correspond to counts");
+static_assert(CARD_VALUE_COUNT <= (UINT8_MAX >> 2), "decks must have 63 or fewer unique cards");
+static_assert(ROW_COUNT >= 3, "hands must have three or more rows (to prevent clearing during reveal)");
+static_assert(COLUMN_COUNT >= 1, "hands must have at least one column");
+static_assert(FINGER_COUNT <= UINT8_MAX, "hands must have 255 or fewer cards");
+static_assert(PLAYER_MAX >= 2, "games must have at least two players");
+static_assert(PLAYER_MAX <= UINT8_MAX, "games must have 255 or fewer players");
 
 // MARK: Error
 
@@ -29,15 +54,15 @@ typedef enum error_t : uint8_t {
 
 // MARK: Card
 
-int32_t card_value(uint8_t card_index) {
-    static const int16_t card_values[] = CARD_VALUES;
+static inline int16_t card_get_value(uint8_t card_index) {
+    static const int16_t card_values[] = {CARD_VALUES};
     return card_values[card_index];
 }
 
 // MARK: Pile
 
 static inline bool pile_is_empty(const uint8_t* pile) {
-    for (uint8_t i = 0; i < CARD_COUNT; ++i) {
+    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
         if (pile[i] > 0) {
             return false;
         }
@@ -45,16 +70,16 @@ static inline bool pile_is_empty(const uint8_t* pile) {
     return true;
 }
 
-static inline uint16_t pile_count(const uint8_t* pile) {
-    uint16_t count;
-    for (uint8_t i = 0; i < CARD_COUNT; ++i) {
+static inline uint16_t pile_get_count(const uint8_t* pile) {
+    uint16_t count = 0;
+    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
         count += pile[i];
     }
     return count;
 }
 
 static inline void pile_swap(uint8_t* a, uint8_t* b) {
-    for (uint8_t i = 0; i < CARD_COUNT; ++i) {
+    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
         uint8_t c = a[i];
         a[i] = b[i];
         b[i] = c;
@@ -93,7 +118,9 @@ typedef struct finger_t {
     uint8_t card_index: 6;
 } finger_t;
 
-static inline int32_t finger_value(finger_t finger) { return card_value(finger.card_index); }
+static inline int16_t finger_get_value(finger_t finger) {
+    return card_get_value(finger.card_index);
+}
 
 static inline finger_t finger_hidden() {
     return (finger_t){.state = FINGER_HIDDEN, .card_index = -1};
@@ -128,17 +155,17 @@ static inline bool hand_is_revealed(const finger_t* hand) {
     return true;
 }
 
-static inline int16_t hand_score(const finger_t* hand) {
+static inline int16_t hand_get_score(const finger_t* hand) {
     int16_t score = 0;
     for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
         if (finger_is_revealed(hand[i])) {
-            score += finger_value(hand[i]);
+            score += finger_get_value(hand[i]);
         }
     }
     return score;
 }
 
-static inline uint8_t hand_count_hidden(const finger_t* hand) {
+static inline uint8_t hand_get_count_hidden(const finger_t* hand) {
     uint8_t count = 0;
     for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
         if (finger_is_hidden(hand[i])) {
@@ -148,7 +175,7 @@ static inline uint8_t hand_count_hidden(const finger_t* hand) {
     return count;
 }
 
-static inline uint8_t hand_count_revealed(const finger_t* hand) {
+static inline uint8_t hand_get_count_revealed(const finger_t* hand) {
     uint8_t count = 0;
     for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
         if (finger_is_revealed(hand[i])) {
@@ -158,7 +185,7 @@ static inline uint8_t hand_count_revealed(const finger_t* hand) {
     return count;
 }
 
-static inline uint8_t hand_count_cleared(const finger_t* hand) {
+static inline uint8_t hand_get_count_cleared(const finger_t* hand) {
     uint8_t count = 0;
     for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
         if (finger_is_cleared(hand[i])) {
@@ -229,11 +256,11 @@ typedef struct game_t {
     uint32_t round_index;
     uint32_t turn_index;
     game_state_t state;
-    uint8_t draw_pile[CARD_COUNT];
+    uint8_t draw_pile[CARD_VALUE_COUNT];
     uint8_t draw_card_index;
-    uint8_t discard_pile[CARD_COUNT];
+    uint8_t discard_pile[CARD_VALUE_COUNT];
     uint8_t discard_card_index;
-    uint8_t hidden_pile[CARD_COUNT];
+    uint8_t hidden_pile[CARD_VALUE_COUNT];
     bool hidden_pile_is_set;
     uint8_t player_count;
     uint8_t player_start_index;
@@ -246,7 +273,7 @@ static inline void game_new_unchecked(game_t* game, uint8_t player_count) {
         .round_index = 0,
         .turn_index = 0,
         .state = GAME_REVEAL_DISCARD,
-        .draw_pile = CARD_COUNTS,
+        .draw_pile = {CARD_COUNTS},
         .draw_card_index = -1,
         .discard_pile = {},
         .discard_card_index = -1,
@@ -264,11 +291,13 @@ static inline void game_new_unchecked(game_t* game, uint8_t player_count) {
 
 static inline error_t game_new(game_t* game, uint8_t player_count) {
     if (player_count > PLAYER_MAX) return ERROR_TOO_MANY_PLAYERS;
+    uint8_t draw_pile[] = {CARD_COUNTS};
+    if (pile_get_count(draw_pile) < player_count * FINGER_COUNT + 3) return ERROR_TOO_MANY_PLAYERS;
     game_new_unchecked(game, player_count);
     return OK;
 }
 
-static inline uint8_t game_player_index(const game_t* game) {
+static inline uint8_t game_get_player_index(const game_t* game) {
     return (game->player_start_index + game->turn_index) % game->player_count;
 }
 
@@ -276,35 +305,8 @@ static inline bool game_is_ending(const game_t* game) {
     return game->player_end_index < game->player_count;
 }
 
-static inline uint8_t* game_reveal_pile(game_t* game) {
+static inline uint8_t* game_get_reveal_pile(game_t* game) {
     return game->hidden_pile_is_set ? game->hidden_pile : game->draw_pile;
-}
-
-static inline const uint8_t* game_reveal_pile(const game_t* game) {
-    return pile_is_empty(game->hidden_pile) ? game->draw_pile : game->hidden_pile;
-}
-
-static inline void game_manage_piles(game_t* game) {
-    if (game->hidden_pile_is_set) {
-        // If the draw pile is empty and we've already set aside the hidden
-        // pile, cycle the discard pile back into the draw pile.
-        if (pile_is_empty(game->draw_pile)) {
-            pile_swap(game->discard_pile, game->draw_pile);
-        }
-    } else {
-        uint16_t draw_pile_count = pile_count(game->draw_pile);
-        uint16_t hidden_finger_count = 0;
-        for (uint8_t i = 0; i < game->player_count; ++i) {
-            hidden_finger_count += hand_count_hidden(game->players[i].hand);
-        }
-
-        // Check if the hidden fingers account for the remainder of the draw
-        // pile. If so, set it aside as the hidden pile and shuffle.
-        if (draw_pile_count == hidden_finger_count) {
-            pile_swap(game->draw_pile, game->hidden_pile);
-            pile_swap(game->discard_pile, game->draw_pile);
-        }
-    }
 }
 
 static inline void game_reveal_discard_unchecked(game_t* game, uint8_t card_index) {
@@ -331,7 +333,7 @@ static inline void game_reveal_first_card_unchecked(game_t* game, uint8_t finger
     pile_draw_unchecked(game->draw_pile, card_index);
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into revealing the second card if each player has gone.
@@ -345,7 +347,7 @@ static inline void game_reveal_first_card_unchecked(game_t* game, uint8_t finger
 static inline error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
     if (game->state != GAME_REVEAL_FIRST_CARD) return ERROR_MUST_REVEAL_FIRST_CARD;
     if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
     if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
     game_reveal_first_card_unchecked(game, finger_index, card_index);
@@ -357,7 +359,7 @@ static inline void game_reveal_second_card_unchecked(game_t* game, uint8_t finge
     pile_draw_unchecked(game->draw_pile, card_index);
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into the first turn if each player has gone.
@@ -370,8 +372,8 @@ static inline void game_reveal_second_card_unchecked(game_t* game, uint8_t finge
         if (game->round_index == 0) {
             game->player_start_index = 0;
             for (uint8_t i = 1; i < game->player_count; ++i) {
-                int16_t player_start_score = hand_score(game->players[game->player_start_index].hand);
-                int16_t player_i_score = hand_score(game->players[i].hand);
+                int16_t player_start_score = hand_get_score(game->players[game->player_start_index].hand);
+                int16_t player_i_score = hand_get_score(game->players[i].hand);
                 if (player_i_score > player_start_score) {
                     game->player_start_index = i;
                 }
@@ -383,7 +385,7 @@ static inline void game_reveal_second_card_unchecked(game_t* game, uint8_t finge
 static inline error_t game_reveal_second_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
     if (game->state != GAME_REVEAL_SECOND_CARD) return ERROR_MUST_REVEAL_SECOND_CARD;
     if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
     if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
     game_reveal_second_card_unchecked(game, finger_index, card_index);
@@ -393,7 +395,28 @@ static inline error_t game_reveal_second_card(game_t* game, uint8_t finger_index
 static inline void game_draw_card_unchecked(game_t* game, uint8_t card_index) {
     // Draw the card from all non-hidden cards.
     pile_draw_unchecked(game->draw_pile, card_index);
-    game_manage_piles(game);
+
+    // If the draw pile is empty and we've already set aside the hidden
+    // pile, cycle the discard pile back into the draw pile.
+    if (game->hidden_pile_is_set) {
+        if (pile_is_empty(game->draw_pile)) {
+            pile_swap(game->discard_pile, game->draw_pile);
+        }
+    } else {
+        uint16_t draw_pile_count = pile_get_count(game->draw_pile);
+        uint16_t hidden_finger_count = 0;
+        for (uint8_t i = 0; i < game->player_count; ++i) {
+            hidden_finger_count += hand_get_count_hidden(game->players[i].hand);
+        }
+
+        // Check if the hidden fingers account for the remainder of the draw
+        // pile. If so, set it aside as the hidden pile and shuffle.
+        if (draw_pile_count == hidden_finger_count) {
+            pile_swap(game->draw_pile, game->hidden_pile);
+            pile_swap(game->discard_pile, game->draw_pile);
+            game->hidden_pile_is_set = true;
+        }
+    }
 
     // Set the game's drawn card.
     game->draw_card_index = card_index;
@@ -411,9 +434,8 @@ static inline error_t game_draw_card(game_t* game, uint8_t card_index) {
 
 static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
     // Draw the revealed card from remaining hidden cards.
-    uint8_t* reveal_pile = game_reveal_pile(game);
+    uint8_t* reveal_pile = game_get_reveal_pile(game);
     pile_draw_unchecked(reveal_pile, revealed_card_index);
-    game_manage_piles(game);
 
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
@@ -423,7 +445,7 @@ static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t 
     game->draw_card_index = -1;
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     hand_reveal_unchecked(game->players[player_index].hand, finger_index, revealed_card_index);
 
     // If the reveal cleared a column, put the current top discard in the
@@ -431,7 +453,7 @@ static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t 
     // in the cleared column becomes the new discard.
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[revealed_card_index] += 2;
+        game->discard_pile[revealed_card_index] += ROW_COUNT - 1;
         game->discard_card_index = revealed_card_index;
     }
 
@@ -451,9 +473,9 @@ static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t 
 
 static inline error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
     if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    const uint8_t* reveal_pile = game_reveal_pile(game);
+    uint8_t* reveal_pile = game_get_reveal_pile(game);
     if (reveal_pile[revealed_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
     game_discard_draw_and_reveal_unchecked(game, finger_index, revealed_card_index);
@@ -462,15 +484,14 @@ static inline error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_
 
 static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
     // Record the previous card, if set.
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     finger_t finger = game->players[player_index].hand[finger_index];
 
     // If the finger was already revealed, we'll discard it. Otherwise, we need
     // to draw a card for the reveal to then discard.
     if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        uint8_t* reveal_pile = game_reveal_pile(game);
+        uint8_t* reveal_pile = game_get_reveal_pile(game);
         pile_draw_unchecked(reveal_pile, replaced_card_index);
-        game_manage_piles(game);
     } else {
         replaced_card_index = finger.card_index;
     }
@@ -489,7 +510,7 @@ static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger
     // in the cleared column becomes the new discard.
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[draw_card_index] += 2;
+        game->discard_pile[draw_card_index] += ROW_COUNT - 1;
         game->discard_card_index = draw_card_index;
     }
 
@@ -509,9 +530,9 @@ static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger
 
 static inline error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
     if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        const uint8_t* reveal_pile = game_reveal_pile(game);
+        const uint8_t* reveal_pile = game_get_reveal_pile(game);
         if (reveal_pile[replaced_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
     }
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
@@ -521,15 +542,14 @@ static inline error_t game_replace_with_draw(game_t* game, uint8_t finger_index,
 
 static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
     // Record the previous card, if set.
-    uint8_t player_index = game_player_index(game);
+    uint8_t player_index = game_get_player_index(game);
     finger_t finger = game->players[player_index].hand[finger_index];
 
     // If the finger was already revealed, we'll discard it. Otherwise, we need
     // to draw a card for the reveal to then discard.
     if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        uint8_t* reveal_pile = game_reveal_pile(game);
+        uint8_t* reveal_pile = game_get_reveal_pile(game);
         pile_draw_unchecked(reveal_pile, replaced_card_index);
-        game_manage_piles(game);
     } else {
         replaced_card_index = finger.card_index;
     }
@@ -547,7 +567,7 @@ static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t fin
     // in the cleared column becomes the new discard.
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[discard_card_index] += 2;
+        game->discard_pile[discard_card_index] += ROW_COUNT - 1;
         game->discard_card_index = discard_card_index;
     }
 
@@ -566,10 +586,10 @@ static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t fin
 }
 
 static inline error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
-    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    uint8_t player_index = game_player_index(game);
+    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
+    uint8_t player_index = game_get_player_index(game);
     if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        const uint8_t* reveal_pile = game_reveal_pile(game);
+        const uint8_t* reveal_pile = game_get_reveal_pile(game);
         if (reveal_pile[replaced_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
     }
     if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
