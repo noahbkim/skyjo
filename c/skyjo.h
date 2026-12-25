@@ -4,65 +4,66 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifndef CARD_VALUES
-#define CARD_VALUES -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+#ifndef SKYJO_CARD_VALUES
+#define SKYJO_CARD_VALUES -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 #endif
 
-#ifndef CARD_COUNTS
-#define CARD_COUNTS 5, 10, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
+#ifndef SKYJO_CARD_COUNTS
+#define SKYJO_CARD_COUNTS 5, 10, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10
 #endif
 
-#ifndef ROW_COUNT
-#define ROW_COUNT 3
+#ifndef SKYJO_ROW_COUNT
+#define SKYJO_ROW_COUNT 3
 #endif
 
-#ifndef COLUMN_COUNT
-#define COLUMN_COUNT 4
+#ifndef SKYJO_COLUMN_COUNT
+#define SKYJO_COLUMN_COUNT 4
 #endif
 
-#ifndef PLAYER_MAX
-#define PLAYER_MAX 8
+#ifndef SKYJO_PLAYER_MAX
+#define SKYJO_PLAYER_MAX 8
 #endif
 
-#define FINGER_COUNT (ROW_COUNT * COLUMN_COUNT)
-#define CARD_VALUE_COUNT (sizeof((int16_t[]){CARD_VALUES}) / sizeof(int16_t))
-#define CARD_COUNT_COUNT (sizeof((uint8_t[]){CARD_COUNTS}) / sizeof(uint8_t))
+#define SKYJO_FINGER_COUNT (SKYJO_ROW_COUNT * SKYJO_COLUMN_COUNT)
+#define SKYJO_CARD_VALUE_COUNT (sizeof((int16_t[]){SKYJO_CARD_VALUES}) / sizeof(int16_t))
+#define SKYJO_CARD_COUNT_COUNT (sizeof((uint8_t[]){SKYJO_CARD_COUNTS}) / sizeof(uint8_t))
 
-static_assert(CARD_VALUE_COUNT == CARD_COUNT_COUNT, "values must correspond to counts");
-static_assert(CARD_VALUE_COUNT <= (UINT8_MAX >> 2), "decks must have 63 or fewer unique cards");
-static_assert(ROW_COUNT >= 3, "hands must have three or more rows (to prevent clearing during reveal)");
-static_assert(COLUMN_COUNT >= 1, "hands must have at least one column");
-static_assert(FINGER_COUNT <= UINT8_MAX, "hands must have 255 or fewer cards");
-static_assert(PLAYER_MAX >= 2, "games must have at least two players");
-static_assert(PLAYER_MAX <= UINT8_MAX, "games must have 255 or fewer players");
+static_assert(SKYJO_CARD_VALUE_COUNT == SKYJO_CARD_COUNT_COUNT, "values must correspond to counts");
+static_assert(SKYJO_CARD_VALUE_COUNT <= (UINT8_MAX >> 2), "decks must have 63 or fewer unique cards");
+static_assert(SKYJO_ROW_COUNT >= 3, "hands must have three or more rows (to prevent clearing during reveal)");
+static_assert(SKYJO_COLUMN_COUNT >= 1, "hands must have at least one column");
+static_assert(SKYJO_FINGER_COUNT <= UINT8_MAX, "hands must have 255 or fewer cards");
+static_assert(SKYJO_PLAYER_MAX >= 2, "games must have at least two players");
+static_assert(SKYJO_PLAYER_MAX <= UINT8_MAX, "games must have 255 or fewer players");
 
 // MARK: Error
 
-typedef enum error_t : uint8_t {
-    OK = 0,
-    ERROR_MUST_REVEAL_DISCARD = 1,
-    ERROR_MUST_REVEAL_FIRST_CARD = 2,
-    ERROR_MUST_REVEAL_SECOND_CARD = 3,
-    ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD = 4,
-    ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW = 5,
-    ERROR_MUST_REVEAL_HIDDEN_CARDS = 6,
-    ERROR_FINGER_IS_REVEALED = 7,
-    ERROR_FINGER_IS_CLEARED = 8,
-    ERROR_DRAW_IS_EXAUSTED = 9,
-    ERROR_TOO_MANY_PLAYERS = 10,
-} error_t;
+typedef enum skyjo_error_t : uint8_t {
+    SKYJO_OK = 0,
+    SKYJO_ERROR_MUST_REVEAL_DISCARD = 1,
+    SKYJO_ERROR_MUST_REVEAL_FIRST_CARD = 2,
+    SKYJO_ERROR_MUST_REVEAL_SECOND_CARD = 3,
+    SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD = 4,
+    SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW = 5,
+    SKYJO_ERROR_MUST_REVEAL_HIDDEN_CARDS = 6,
+    SKYJO_ERROR_FINGER_IS_REVEALED = 7,
+    SKYJO_ERROR_FINGER_IS_CLEARED = 8,
+    SKYJO_ERROR_DRAW_IS_EXAUSTED = 9,
+    SKYJO_ERROR_TOO_MANY_PLAYERS = 10,
+    SKYJO_ERROR_TOO_FEW_PLAYERS = 11,
+} skyjo_error_t;
 
 // MARK: Card
 
-static inline int16_t card_get_value(uint8_t card_index) {
-    static const int16_t card_values[] = {CARD_VALUES};
+static inline int16_t skyjo_card_get_value(uint8_t card_index) {
+    static const int16_t card_values[] = {SKYJO_CARD_VALUES};
     return card_values[card_index];
 }
 
 // MARK: Pile
 
-static inline bool pile_is_empty(const uint8_t* pile) {
-    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
+static inline bool skyjo_pile_is_empty(const uint8_t* pile) {
+    for (uint8_t i = 0; i < SKYJO_CARD_VALUE_COUNT; ++i) {
         if (pile[i] > 0) {
             return false;
         }
@@ -70,210 +71,212 @@ static inline bool pile_is_empty(const uint8_t* pile) {
     return true;
 }
 
-static inline uint16_t pile_get_count(const uint8_t* pile) {
+static inline uint16_t skyjo_pile_get_count(const uint8_t* pile) {
     uint16_t count = 0;
-    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
+    for (uint8_t i = 0; i < SKYJO_CARD_VALUE_COUNT; ++i) {
         count += pile[i];
     }
     return count;
 }
 
-static inline void pile_swap(uint8_t* a, uint8_t* b) {
-    for (uint8_t i = 0; i < CARD_VALUE_COUNT; ++i) {
+static inline void skyjo_pile_swap(uint8_t* a, uint8_t* b) {
+    for (uint8_t i = 0; i < SKYJO_CARD_VALUE_COUNT; ++i) {
         uint8_t c = a[i];
         a[i] = b[i];
         b[i] = c;
     }
 }
 
-static inline void pile_draw_unchecked(uint8_t* pile, uint8_t card_index) {
+static inline void skyjo_pile_draw_unchecked(uint8_t* pile, uint8_t card_index) {
     pile[card_index] -= 1;
 }
 
-static inline error_t pile_draw(uint8_t* pile, uint8_t card_index) {
-    if (pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    pile_draw_unchecked(pile, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_pile_draw(uint8_t* pile, uint8_t card_index) {
+    if (pile[card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    skyjo_pile_draw_unchecked(pile, card_index);
+    return SKYJO_OK;
 }
 
-static inline void pile_discard_unchecked(uint8_t* pile, uint8_t card_index) {
+static inline void skyjo_pile_discard_unchecked(uint8_t* pile, uint8_t card_index) {
     pile[card_index] += 1;
 }
 
-static inline error_t pile_discard(uint8_t* pile, uint8_t card_index) {
-    pile_discard_unchecked(pile, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_pile_discard(uint8_t* pile, uint8_t card_index) {
+    skyjo_pile_discard_unchecked(pile, card_index);
+    return SKYJO_OK;
 }
 
 // MARK: Finger
 
-typedef enum finger_state_t : uint8_t {
-    FINGER_HIDDEN = 0,
-    FINGER_REVEALED = 1,
-    FINGER_CLEARED = 2,
-} finger_state_t;
+typedef enum skyjo_finger_state_t : uint8_t {
+    SKYJO_FINGER_HIDDEN = 0,
+    SKYJO_FINGER_REVEALED = 1,
+    SKYJO_FINGER_CLEARED = 2,
+} skyjo_finger_state_t;
 
-typedef struct finger_t {
-    finger_state_t state: 2;
+typedef struct skyjo_finger_t {
+    skyjo_finger_state_t state: 2;
     uint8_t card_index: 6;
-} finger_t;
+} skyjo_finger_t;
 
-static inline int16_t finger_get_value(finger_t finger) {
-    return card_get_value(finger.card_index);
+static inline int16_t skyjo_finger_get_value(skyjo_finger_t finger) {
+    return skyjo_card_get_value(finger.card_index);
 }
 
-static inline finger_t finger_hidden() {
-    return (finger_t){.state = FINGER_HIDDEN, .card_index = -1};
+static inline skyjo_finger_t skyjo_finger_hidden() {
+    return (skyjo_finger_t){.state = SKYJO_FINGER_HIDDEN, .card_index = -1};
 }
 
-static inline finger_t finger_revealed(uint8_t card_index) {
-    return (finger_t){.state = FINGER_REVEALED, .card_index = card_index};
+static inline skyjo_finger_t skyjo_finger_revealed(uint8_t card_index) {
+    return (skyjo_finger_t){.state = SKYJO_FINGER_REVEALED, .card_index = card_index};
 }
 
-static inline finger_t finger_cleared() {
-    return (finger_t){.state = FINGER_CLEARED, .card_index = -1};
+static inline skyjo_finger_t skyjo_finger_cleared() {
+    return (skyjo_finger_t){.state = SKYJO_FINGER_CLEARED, .card_index = -1};
 }
 
-static inline bool finger_is_hidden(finger_t finger) { return finger.state == FINGER_HIDDEN; }
-
-static inline bool finger_is_revealed(finger_t finger) {
-    return finger.state == FINGER_REVEALED;
+static inline bool skyjo_finger_is_hidden(skyjo_finger_t finger) {
+    return finger.state == SKYJO_FINGER_HIDDEN;
 }
 
-static inline bool finger_is_cleared(finger_t finger) {
-    return finger.state == FINGER_CLEARED;
+static inline bool skyjo_finger_is_revealed(skyjo_finger_t finger) {
+    return finger.state == SKYJO_FINGER_REVEALED;
+}
+
+static inline bool skyjo_finger_is_cleared(skyjo_finger_t finger) {
+    return finger.state == SKYJO_FINGER_CLEARED;
 }
 
 // MARK: Hand
 
-static inline bool hand_is_revealed(const finger_t* hand) {
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        if (finger_is_hidden(hand[i])) {
+static inline bool skyjo_hand_is_revealed(const skyjo_finger_t* hand) {
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        if (skyjo_finger_is_hidden(hand[i])) {
             return false;
         }
     }
     return true;
 }
 
-static inline int16_t hand_get_score(const finger_t* hand) {
+static inline int16_t skyjo_hand_get_score(const skyjo_finger_t* hand) {
     int16_t score = 0;
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        if (finger_is_revealed(hand[i])) {
-            score += finger_get_value(hand[i]);
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        if (skyjo_finger_is_revealed(hand[i])) {
+            score += skyjo_finger_get_value(hand[i]);
         }
     }
     return score;
 }
 
-static inline uint8_t hand_get_count_hidden(const finger_t* hand) {
+static inline uint8_t skyjo_hand_get_count_hidden(const skyjo_finger_t* hand) {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        if (finger_is_hidden(hand[i])) {
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        if (skyjo_finger_is_hidden(hand[i])) {
             count += 1;
         }
     }
     return count;
 }
 
-static inline uint8_t hand_get_count_revealed(const finger_t* hand) {
+static inline uint8_t skyjo_hand_get_count_revealed(const skyjo_finger_t* hand) {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        if (finger_is_revealed(hand[i])) {
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        if (skyjo_finger_is_revealed(hand[i])) {
             count += 1;
         }
     }
     return count;
 }
 
-static inline uint8_t hand_get_count_cleared(const finger_t* hand) {
+static inline uint8_t skyjo_hand_get_count_cleared(const skyjo_finger_t* hand) {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        if (finger_is_cleared(hand[i])) {
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        if (skyjo_finger_is_cleared(hand[i])) {
             count += 1;
         }
     }
     return count;
 }
 
-static inline void hand_reveal_unchecked(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
-    hand[finger_index] = finger_revealed(card_index);
+static inline void skyjo_hand_reveal_unchecked(skyjo_finger_t* hand, uint8_t finger_index, uint8_t card_index) {
+    hand[finger_index] = skyjo_finger_revealed(card_index);
 
     // Clear the column if all card indices are the same.
-    uint8_t column_start = (finger_index / ROW_COUNT) * ROW_COUNT;
-    uint8_t column_end = column_start + ROW_COUNT;
+    uint8_t column_start = (finger_index / SKYJO_ROW_COUNT) * SKYJO_ROW_COUNT;
+    uint8_t column_end = column_start + SKYJO_ROW_COUNT;
     for (uint8_t i = column_start; i < column_end; ++i) {
         if (hand[i].card_index != card_index) {
             break;
         } else if (i + 1 == column_end) {
             for (uint8_t i = column_start; i < column_end; ++i) {
-                hand[i] = finger_cleared();
+                hand[i] = skyjo_finger_cleared();
             }
         }
     }
 }
 
-static inline error_t hand_reveal(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
-    if (finger_is_cleared(hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    hand_reveal_unchecked(hand, finger_index, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_hand_reveal(skyjo_finger_t* hand, uint8_t finger_index, uint8_t card_index) {
+    if (skyjo_finger_is_cleared(hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    skyjo_hand_reveal_unchecked(hand, finger_index, card_index);
+    return SKYJO_OK;
 }
 
-static inline void hand_hide_unchecked(finger_t* hand, uint8_t finger_index) {
-    hand[finger_index] = finger_hidden();
+static inline void skyjo_hand_hide_unchecked(skyjo_finger_t* hand, uint8_t finger_index) {
+    hand[finger_index] = skyjo_finger_hidden();
 }
 
-static inline error_t hand_hide(finger_t* hand, uint8_t finger_index) {
-    hand_hide_unchecked(hand, finger_index);
-    return OK;
+static inline skyjo_error_t skyjo_hand_hide(skyjo_finger_t* hand, uint8_t finger_index) {
+    skyjo_hand_hide_unchecked(hand, finger_index);
+    return SKYJO_OK;
 }
 
 // MARK: Player
 
-typedef struct player_t {
+typedef struct skyjo_player_t {
     int16_t score;
-    finger_t hand[FINGER_COUNT];
-} player_t;
+    skyjo_finger_t hand[SKYJO_FINGER_COUNT];
+} skyjo_player_t;
 
-static inline void player_new(player_t* player) {
-    *player = (player_t){.score = 0};
-    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
-        player->hand[i] = finger_hidden();
+static inline void skyjo_player_new(skyjo_player_t* player) {
+    *player = (skyjo_player_t){.score = 0};
+    for (uint8_t i = 0; i < SKYJO_FINGER_COUNT; ++i) {
+        player->hand[i] = skyjo_finger_hidden();
     }
 }
 
 // MARK: Game
 
-typedef enum game_state_t : uint8_t {
-    GAME_REVEAL_DISCARD = 0,
-    GAME_REVEAL_FIRST_CARD = 1,
-    GAME_REVEAL_SECOND_CARD = 2,
-    GAME_DRAW_OR_REPLACE_WITH_DISCARD = 3,
-    GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW = 4,
-    GAME_REVEAL_HIDDEN_CARDS = 5,
-} game_state_t;
+typedef enum skyjo_game_state_t : uint8_t {
+    SKYJO_GAME_REVEAL_DISCARD = 0,
+    SKYJO_GAME_REVEAL_FIRST_CARD = 1,
+    SKYJO_GAME_REVEAL_SECOND_CARD = 2,
+    SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD = 3,
+    SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW = 4,
+    SKYJO_GAME_REVEAL_HIDDEN_CARDS = 5,
+} skyjo_game_state_t;
 
-typedef struct game_t {
+typedef struct skyjo_game_t {
     uint32_t round_index;
     uint32_t turn_index;
-    game_state_t state;
-    uint8_t draw_pile[CARD_VALUE_COUNT];
+    skyjo_game_state_t state;
+    uint8_t draw_pile[SKYJO_CARD_VALUE_COUNT];
     uint8_t draw_card_index;
-    uint8_t discard_pile[CARD_VALUE_COUNT];
+    uint8_t discard_pile[SKYJO_CARD_VALUE_COUNT];
     uint8_t discard_card_index;
-    uint8_t hidden_pile[CARD_VALUE_COUNT];
+    uint8_t hidden_pile[SKYJO_CARD_VALUE_COUNT];
     bool hidden_pile_is_set;
     uint8_t player_count;
     uint8_t player_start_index;
     uint8_t player_end_index;
-    player_t players[PLAYER_MAX];
-} game_t;
+    skyjo_player_t players[SKYJO_PLAYER_MAX];
+} skyjo_game_t;
 
-static inline void game_new_unchecked(game_t* game, uint8_t player_count) {
-    *game = (game_t){
+static inline void skyjo_game_new_unchecked(skyjo_game_t* game, uint8_t player_count) {
+    *game = (skyjo_game_t){
         .round_index = 0,
         .turn_index = 0,
-        .state = GAME_REVEAL_DISCARD,
-        .draw_pile = {CARD_COUNTS},
+        .state = SKYJO_GAME_REVEAL_DISCARD,
+        .draw_pile = {SKYJO_CARD_COUNTS},
         .draw_card_index = -1,
         .discard_pile = {},
         .discard_card_index = -1,
@@ -285,95 +288,96 @@ static inline void game_new_unchecked(game_t* game, uint8_t player_count) {
         .players = {},
     };
     for (uint8_t i = 0; i < player_count; ++i) {
-        player_new(&game->players[i]);
+        skyjo_player_new(&game->players[i]);
     }
 }
 
-static inline error_t game_new(game_t* game, uint8_t player_count) {
-    if (player_count > PLAYER_MAX) return ERROR_TOO_MANY_PLAYERS;
-    uint8_t draw_pile[] = {CARD_COUNTS};
-    if (pile_get_count(draw_pile) < player_count * FINGER_COUNT + 3) return ERROR_TOO_MANY_PLAYERS;
-    game_new_unchecked(game, player_count);
-    return OK;
+static inline skyjo_error_t skyjo_game_new(skyjo_game_t* game, uint8_t player_count) {
+    if (player_count > SKYJO_PLAYER_MAX) return SKYJO_ERROR_TOO_MANY_PLAYERS;
+    if (player_count < 2) return SKYJO_ERROR_TOO_FEW_PLAYERS;
+    uint8_t draw_pile[] = {SKYJO_CARD_COUNTS};
+    if (skyjo_pile_get_count(draw_pile) < player_count * SKYJO_FINGER_COUNT + 3) return SKYJO_ERROR_TOO_MANY_PLAYERS;
+    skyjo_game_new_unchecked(game, player_count);
+    return SKYJO_OK;
 }
 
-static inline uint8_t game_get_player_index(const game_t* game) {
+static inline uint8_t skyjo_game_get_player_index(const skyjo_game_t* game) {
     return (game->player_start_index + game->turn_index) % game->player_count;
 }
 
-static inline bool game_is_ending(const game_t* game) {
+static inline bool skyjo_game_is_ending(const skyjo_game_t* game) {
     return game->player_end_index < game->player_count;
 }
 
-static inline uint8_t* game_get_reveal_pile(game_t* game) {
+static inline uint8_t* skyjo_game_get_reveal_pile(skyjo_game_t* game) {
     return game->hidden_pile_is_set ? game->hidden_pile : game->draw_pile;
 }
 
-static inline void game_reveal_discard_unchecked(game_t* game, uint8_t card_index) {
+static inline void skyjo_game_reveal_discard_unchecked(skyjo_game_t* game, uint8_t card_index) {
     // Draw the card from the all available cards.
-    pile_draw_unchecked(game->draw_pile, card_index);
+    skyjo_pile_draw_unchecked(game->draw_pile, card_index);
 
     // Set the discard card.
     game->discard_card_index = card_index;
 
     // Transition to revealing cards.
-    game->state = GAME_REVEAL_FIRST_CARD;
+    game->state = SKYJO_GAME_REVEAL_FIRST_CARD;
     game->turn_index = 0;
 }
 
-static inline error_t game_reveal_discard(game_t* game, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_DISCARD) return ERROR_MUST_REVEAL_DISCARD;
-    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    game_reveal_discard_unchecked(game, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_game_reveal_discard(skyjo_game_t* game, uint8_t card_index) {
+    if (game->state != SKYJO_GAME_REVEAL_DISCARD) return SKYJO_ERROR_MUST_REVEAL_DISCARD;
+    if (game->draw_pile[card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    skyjo_game_reveal_discard_unchecked(game, card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_reveal_first_card_unchecked(game_t* game, uint8_t finger_index, uint8_t card_index) {
+static inline void skyjo_game_reveal_first_card_unchecked(skyjo_game_t* game, uint8_t finger_index, uint8_t card_index) {
     // Draw the card from all available cards.
-    pile_draw_unchecked(game->draw_pile, card_index);
+    skyjo_pile_draw_unchecked(game->draw_pile, card_index);
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_get_player_index(game);
-    hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into revealing the second card if each player has gone.
     game->turn_index += 1;
     if (game->turn_index == game->player_count) {
-        game->state = GAME_REVEAL_SECOND_CARD;
+        game->state = SKYJO_GAME_REVEAL_SECOND_CARD;
         game->turn_index = 0;
     }
 }
 
-static inline error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_FIRST_CARD) return ERROR_MUST_REVEAL_FIRST_CARD;
-    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_get_player_index(game);
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
-    game_reveal_first_card_unchecked(game, finger_index, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_game_reveal_first_card(skyjo_game_t* game, uint8_t finger_index, uint8_t card_index) {
+    if (game->state != SKYJO_GAME_REVEAL_FIRST_CARD) return SKYJO_ERROR_MUST_REVEAL_FIRST_CARD;
+    if (game->draw_pile[card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    if (skyjo_finger_is_revealed(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_REVEALED;
+    skyjo_game_reveal_first_card_unchecked(game, finger_index, card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_reveal_second_card_unchecked(game_t* game, uint8_t finger_index, uint8_t card_index) {
+static inline void skyjo_game_reveal_second_card_unchecked(skyjo_game_t* game, uint8_t finger_index, uint8_t card_index) {
     // Draw the card from all available cards.
-    pile_draw_unchecked(game->draw_pile, card_index);
+    skyjo_pile_draw_unchecked(game->draw_pile, card_index);
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_get_player_index(game);
-    hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_hand_reveal_unchecked(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into the first turn if each player has gone.
     game->turn_index += 1;
     if (game->turn_index == game->player_count) {
         game->turn_index = 0;
-        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+        game->state = SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD;
 
         // On the first round, choose the first player to go by highest sum.
         if (game->round_index == 0) {
             game->player_start_index = 0;
             for (uint8_t i = 1; i < game->player_count; ++i) {
-                int16_t player_start_score = hand_get_score(game->players[game->player_start_index].hand);
-                int16_t player_i_score = hand_get_score(game->players[i].hand);
+                int16_t player_start_score = skyjo_hand_get_score(game->players[game->player_start_index].hand);
+                int16_t player_i_score = skyjo_hand_get_score(game->players[i].hand);
                 if (player_i_score > player_start_score) {
                     game->player_start_index = i;
                 }
@@ -382,38 +386,38 @@ static inline void game_reveal_second_card_unchecked(game_t* game, uint8_t finge
     }
 }
 
-static inline error_t game_reveal_second_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_SECOND_CARD) return ERROR_MUST_REVEAL_SECOND_CARD;
-    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_get_player_index(game);
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
-    game_reveal_second_card_unchecked(game, finger_index, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_game_reveal_second_card(skyjo_game_t* game, uint8_t finger_index, uint8_t card_index) {
+    if (game->state != SKYJO_GAME_REVEAL_SECOND_CARD) return SKYJO_ERROR_MUST_REVEAL_SECOND_CARD;
+    if (game->draw_pile[card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    if (skyjo_finger_is_revealed(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_REVEALED;
+    skyjo_game_reveal_second_card_unchecked(game, finger_index, card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_draw_card_unchecked(game_t* game, uint8_t card_index) {
+static inline void skyjo_game_draw_card_unchecked(skyjo_game_t* game, uint8_t card_index) {
     // Draw the card from all non-hidden cards.
-    pile_draw_unchecked(game->draw_pile, card_index);
+    skyjo_pile_draw_unchecked(game->draw_pile, card_index);
 
     // If the draw pile is empty and we've already set aside the hidden
     // pile, cycle the discard pile back into the draw pile.
     if (game->hidden_pile_is_set) {
-        if (pile_is_empty(game->draw_pile)) {
-            pile_swap(game->discard_pile, game->draw_pile);
+        if (skyjo_pile_is_empty(game->draw_pile)) {
+            skyjo_pile_swap(game->discard_pile, game->draw_pile);
         }
     } else {
-        uint16_t draw_pile_count = pile_get_count(game->draw_pile);
+        uint16_t draw_pile_count = skyjo_pile_get_count(game->draw_pile);
         uint16_t hidden_finger_count = 0;
         for (uint8_t i = 0; i < game->player_count; ++i) {
-            hidden_finger_count += hand_get_count_hidden(game->players[i].hand);
+            hidden_finger_count += skyjo_hand_get_count_hidden(game->players[i].hand);
         }
 
         // Check if the hidden fingers account for the remainder of the draw
         // pile. If so, set it aside as the hidden pile and shuffle.
         if (draw_pile_count == hidden_finger_count) {
-            pile_swap(game->draw_pile, game->hidden_pile);
-            pile_swap(game->discard_pile, game->draw_pile);
+            skyjo_pile_swap(game->draw_pile, game->hidden_pile);
+            skyjo_pile_swap(game->discard_pile, game->draw_pile);
             game->hidden_pile_is_set = true;
         }
     }
@@ -422,20 +426,20 @@ static inline void game_draw_card_unchecked(game_t* game, uint8_t card_index) {
     game->draw_card_index = card_index;
 
     // Transition.
-    game->state = GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
+    game->state = SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
 }
 
-static inline error_t game_draw_card(game_t* game, uint8_t card_index) {
-    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
-    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    game_draw_card_unchecked(game, card_index);
-    return OK;
+static inline skyjo_error_t skyjo_game_draw_card(skyjo_game_t* game, uint8_t card_index) {
+    if (game->state != SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD) return SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
+    if (game->draw_pile[card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    skyjo_game_draw_card_unchecked(game, card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
+static inline void skyjo_game_discard_draw_and_reveal_unchecked(skyjo_game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
     // Draw the revealed card from remaining hidden cards.
-    uint8_t* reveal_pile = game_get_reveal_pile(game);
-    pile_draw_unchecked(reveal_pile, revealed_card_index);
+    uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+    skyjo_pile_draw_unchecked(reveal_pile, revealed_card_index);
 
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
@@ -445,53 +449,53 @@ static inline void game_discard_draw_and_reveal_unchecked(game_t* game, uint8_t 
     game->draw_card_index = -1;
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_get_player_index(game);
-    hand_reveal_unchecked(game->players[player_index].hand, finger_index, revealed_card_index);
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_hand_reveal_unchecked(game->players[player_index].hand, finger_index, revealed_card_index);
 
     // If the reveal cleared a column, put the current top discard in the
     // discard pile along with two of the cleared column cards. The last card
     // in the cleared column becomes the new discard.
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[revealed_card_index] += ROW_COUNT - 1;
+        game->discard_pile[revealed_card_index] += SKYJO_ROW_COUNT - 1;
         game->discard_card_index = revealed_card_index;
     }
 
     // Check if we need to end the game.
-    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+    if (!skyjo_game_is_ending(game) && skyjo_hand_is_revealed(game->players[player_index].hand)) {
         game->player_end_index = player_index;
     }
 
     // Transition. If we're finishing the endgame, go to reveal everything.
     game->turn_index += 1;
     if ((player_index + 1) % game->player_count == game->player_end_index) {
-        game->state = GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
     } else {
-        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+        game->state = SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD;
     }
 }
 
-static inline error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
-    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    uint8_t* reveal_pile = game_get_reveal_pile(game);
-    if (reveal_pile[revealed_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
-    uint8_t player_index = game_get_player_index(game);
-    if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_REVEALED;
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    game_discard_draw_and_reveal_unchecked(game, finger_index, revealed_card_index);
-    return OK;
+static inline skyjo_error_t skyjo_game_discard_draw_and_reveal(skyjo_game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
+    if (game->state != SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
+    uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+    if (reveal_pile[revealed_card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_revealed(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_REVEALED;
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    skyjo_game_discard_draw_and_reveal_unchecked(game, finger_index, revealed_card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
+static inline void skyjo_game_replace_with_draw_unchecked(skyjo_game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
     // Record the previous card, if set.
-    uint8_t player_index = game_get_player_index(game);
-    finger_t finger = game->players[player_index].hand[finger_index];
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_finger_t finger = game->players[player_index].hand[finger_index];
 
     // If the finger was already revealed, we'll discard it. Otherwise, we need
     // to draw a card for the reveal to then discard.
-    if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        uint8_t* reveal_pile = game_get_reveal_pile(game);
-        pile_draw_unchecked(reveal_pile, replaced_card_index);
+    if (skyjo_finger_is_hidden(game->players[player_index].hand[finger_index])) {
+        uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+        skyjo_pile_draw_unchecked(reveal_pile, replaced_card_index);
     } else {
         replaced_card_index = finger.card_index;
     }
@@ -499,7 +503,7 @@ static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger
     // Set the selected finger to the drawn card.
     uint8_t draw_card_index = game->draw_card_index;
     game->draw_card_index = -1;
-    hand_reveal_unchecked(game->players[player_index].hand, finger_index, draw_card_index);
+    skyjo_hand_reveal_unchecked(game->players[player_index].hand, finger_index, draw_card_index);
 
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
@@ -508,48 +512,48 @@ static inline void game_replace_with_draw_unchecked(game_t* game, uint8_t finger
     // If the replace cleared a column, put the current top discard in the
     // discard pile along with two of the cleared column cards. The last card
     // in the cleared column becomes the new discard.
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[draw_card_index] += ROW_COUNT - 1;
+        game->discard_pile[draw_card_index] += SKYJO_ROW_COUNT - 1;
         game->discard_card_index = draw_card_index;
     }
 
     // Check if we need to end the game.
-    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+    if (!skyjo_game_is_ending(game) && skyjo_hand_is_revealed(game->players[player_index].hand)) {
         game->player_end_index = player_index;
     }
 
     // Transition. If we're finishing the endgame, go to reveal everything.
     game->turn_index += 1;
     if ((player_index + 1) % game->player_count == game->player_end_index) {
-        game->state = GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
     } else {
-        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+        game->state = SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD;
     }
 }
 
-static inline error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
-    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    uint8_t player_index = game_get_player_index(game);
-    if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        const uint8_t* reveal_pile = game_get_reveal_pile(game);
-        if (reveal_pile[replaced_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
+static inline skyjo_error_t skyjo_game_replace_with_draw(skyjo_game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
+    if (game->state != SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_hidden(game->players[player_index].hand[finger_index])) {
+        const uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+        if (reveal_pile[replaced_card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
     }
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    game_replace_with_draw_unchecked(game, finger_index, replaced_card_index);
-    return OK;
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    skyjo_game_replace_with_draw_unchecked(game, finger_index, replaced_card_index);
+    return SKYJO_OK;
 }
 
-static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
+static inline void skyjo_game_replace_with_discard_unchecked(skyjo_game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
     // Record the previous card, if set.
-    uint8_t player_index = game_get_player_index(game);
-    finger_t finger = game->players[player_index].hand[finger_index];
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_finger_t finger = game->players[player_index].hand[finger_index];
 
     // If the finger was already revealed, we'll discard it. Otherwise, we need
     // to draw a card for the reveal to then discard.
-    if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        uint8_t* reveal_pile = game_get_reveal_pile(game);
-        pile_draw_unchecked(reveal_pile, replaced_card_index);
+    if (skyjo_finger_is_hidden(game->players[player_index].hand[finger_index])) {
+        uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+        skyjo_pile_draw_unchecked(reveal_pile, replaced_card_index);
     } else {
         replaced_card_index = finger.card_index;
     }
@@ -557,7 +561,7 @@ static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t fin
     // Set the selected finger to the drawn card.
     uint8_t discard_card_index = game->discard_card_index;
     game->discard_card_index = -1;
-    hand_reveal_unchecked(game->players[player_index].hand, finger_index, discard_card_index);
+    skyjo_hand_reveal_unchecked(game->players[player_index].hand, finger_index, discard_card_index);
 
     // Discard the replaced card.
     game->discard_card_index = replaced_card_index;
@@ -565,34 +569,34 @@ static inline void game_replace_with_discard_unchecked(game_t* game, uint8_t fin
     // If the reveal cleared a column, put the current top discard in the
     // discard pile along with two of the cleared column cards. The last card
     // in the cleared column becomes the new discard.
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) {
         game->discard_pile[game->discard_card_index] += 1;
-        game->discard_pile[discard_card_index] += ROW_COUNT - 1;
+        game->discard_pile[discard_card_index] += SKYJO_ROW_COUNT - 1;
         game->discard_card_index = discard_card_index;
     }
 
     // Check if we need to end the game.
-    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+    if (!skyjo_game_is_ending(game) && skyjo_hand_is_revealed(game->players[player_index].hand)) {
         game->player_end_index = player_index;
     }
 
     // Transition. If we're finishing the endgame, go to reveal everything.
     game->turn_index += 1;
     if ((player_index + 1) % game->player_count == game->player_end_index) {
-        game->state = GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
     } else {
-        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+        game->state = SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD;
     }
 }
 
-static inline error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
-    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
-    uint8_t player_index = game_get_player_index(game);
-    if (finger_is_hidden(game->players[player_index].hand[finger_index])) {
-        const uint8_t* reveal_pile = game_get_reveal_pile(game);
-        if (reveal_pile[replaced_card_index] == 0) return ERROR_DRAW_IS_EXAUSTED;
+static inline skyjo_error_t skyjo_game_replace_with_discard(skyjo_game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
+    if (game->state != SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD) return SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_hidden(game->players[player_index].hand[finger_index])) {
+        const uint8_t* reveal_pile = skyjo_game_get_reveal_pile(game);
+        if (reveal_pile[replaced_card_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
     }
-    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_IS_CLEARED;
-    game_replace_with_discard_unchecked(game, finger_index, replaced_card_index);
-    return OK;
+    if (skyjo_finger_is_cleared(game->players[player_index].hand[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
+    skyjo_game_replace_with_discard_unchecked(game, finger_index, replaced_card_index);
+    return SKYJO_OK;
 }
