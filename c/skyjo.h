@@ -374,3 +374,33 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
 
     return OK;
 }
+
+error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
+    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) { return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD; }
+
+    // Record the previous card, if set.
+    uint8_t player_index = game_player_index(game);
+    finger_t finger = game->players[player_index].hand[finger_index];
+
+    // Set the selected finger to the drawn card.
+    uint8_t discard_card_index = game->discard_card_index;
+    game->discard_card_index = -1;
+    error_t error = hand_reveal(game->players[player_index].hand, finger_index, discard_card_index);
+    if (error) { return error; }
+
+    // If the finger was already revealed, put that card on the discard pile.
+    // Otherwise, use the random draw passed in as an argument.
+    if (finger_is_revealed(finger)) {
+        game->discard_card_index = finger.card_index;
+    } else {        
+        // Draw the card from all available cards.
+        if (game->draw_pile[replaced_card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+        game->draw_pile[replaced_card_index] -= 1;
+
+        // Recycle discards if we've exhausted the draw pile.
+        game_restock_draw_pile_if_empty(game);
+
+        // Set it to the discard.
+        game->discard_card_index = replaced_card_index;
+    }
+}
