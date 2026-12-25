@@ -117,10 +117,7 @@ uint8_t hand_count_cleared(const finger_t* hand) {
     return count;
 }
 
-error_t hand_reveal(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
-    if (finger_is_revealed(hand[finger_index])) return ERROR_FINGER_REVEALED;
-    if (finger_is_cleared(hand[finger_index])) return ERROR_FINGER_CLEARED;
-
+void hand_reveal(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
     hand[finger_index] = finger_revealed(card_index);
 
     // Clear the column if all card indices are the same.
@@ -135,8 +132,10 @@ error_t hand_reveal(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
             }
         }
     }
+}
 
-    return OK;
+void hand_hide(finger_t* hand, uint8_t finger_index) {
+    hand[finger_index] = finger_hidden();
 }
 
 typedef struct player_t {
@@ -186,7 +185,7 @@ error_t game_new(game_t* game, uint8_t player_count) {
         .discard_card_index = -1,
         .player_count = player_count,
         .player_start_index = 0,
-        .player_end_index = -1,
+        .player_end_index = player_count,
         .players = {},
     };
     for (uint8_t i = 0; i < player_count; ++i) {
@@ -197,6 +196,10 @@ error_t game_new(game_t* game, uint8_t player_count) {
 
 uint8_t game_player_index(const game_t* game) {
     return (game->player_start_index + game->turn_index) % game->player_count;
+}
+
+bool game_is_ending(const game_t* game) {
+    return game->player_end_index < game->player_count;
 }
 
 void game_restock_draw_pile_if_empty(game_t* game) {
@@ -238,12 +241,11 @@ error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_
 
     // Set the selected finger to the revealed card.
     uint8_t player_index = game_player_index(game);
-    error_t error = hand_reveal(game->players[player_index].hand, finger_index, card_index);
-    if (error) return error;
+    hand_reveal(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into revealing the second card if each player has gone.
     game->turn_index += 1;
-    if (player_index + 1 == game->player_count) {
+    if (game->turn_index == game->player_count) {
         game->state = GAME_REVEAL_SECOND_CARD;
         game->turn_index = 0;
     } 
@@ -254,26 +256,29 @@ error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_
 error_t game_reveal_second_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
     if (game->state != GAME_REVEAL_SECOND_CARD) return ERROR_MUST_REVEAL_SECOND_CARD;
 
+    // Check whether the selected card is hidden.
+    uint8_t player_index = game_player_index(game);
+    if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_REVEALED;
+
     // Draw the card from all available cards.
     if (game->draw_pile[card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[card_index] -= 1;
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_player_index(game);
-    error_t error = hand_reveal(game->players[player_index].hand, finger_index, card_index);
-    if (error) return error;
+    hand_reveal(game->players[player_index].hand, finger_index, card_index);
 
     // Transition into the first turn if each player has gone.
     game->turn_index += 1;
-    if (player_index + 1 == game->player_count) {
-        game->state = GAME_REVEAL_SECOND_CARD;
+    if (game->turn_index == game->player_count) {
+        game->turn_index = 0;
+        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
 
         // On the first round, choose the first player to go by highest sum.
         if (game->round_index == 0) {
             game->player_start_index = 0;
             for (uint8_t i = 1; i < game->player_count; ++i) {
-                uint32_t player_start_score = hand_score(game->players[game->player_start_index].hand);
-                uint32_t player_i_score = hand_score(game->players[i].hand);
+                int16_t player_start_score = hand_score(game->players[game->player_start_index].hand);
+                int16_t player_i_score = hand_score(game->players[i].hand);
                 if (player_i_score > player_start_score) {
                     game->player_start_index = i;
                 }
@@ -306,6 +311,11 @@ error_t game_draw_card(game_t* game, uint8_t card_index) {
 error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
     if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
 
+    // Check whether the selected card is hidden.
+    uint8_t player_index = game_player_index(game);
+    if (finger_is_revealed(game->players[player_index].hand[finger_index])) return ERROR_FINGER_REVEALED;
+    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_CLEARED;
+
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
 
@@ -321,9 +331,7 @@ error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t
     game_restock_draw_pile_if_empty(game);
 
     // Set the selected finger to the revealed card.
-    uint8_t player_index = game_player_index(game);
-    error_t error = hand_reveal(game->players[player_index].hand, finger_index, revealed_card_index);
-    if (error) { return error; }
+    hand_reveal(game->players[player_index].hand, finger_index, revealed_card_index);
 
     // If the reveal cleared a column, put the current top discard in the
     // discard pile along with two of the cleared column cards. The last card
@@ -332,6 +340,11 @@ error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t
         game->discard_pile[game->discard_card_index] += 1;
         game->discard_pile[revealed_card_index] += 2;
         game->discard_card_index = revealed_card_index;
+    }
+
+    // Check if we need to end the game.
+    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+        game->player_end_index = player_index;
     }
 
     // Transition. If we're finishing the endgame, go to reveal everything.
@@ -351,12 +364,12 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
     // Record the previous card, if set.
     uint8_t player_index = game_player_index(game);
     finger_t finger = game->players[player_index].hand[finger_index];
+    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_CLEARED;
 
     // Set the selected finger to the drawn card.
     uint8_t draw_card_index = game->draw_card_index;
     game->draw_card_index = -1;
-    error_t error = hand_reveal(game->players[player_index].hand, finger_index, draw_card_index);
-    if (error) { return error; }
+    hand_reveal(game->players[player_index].hand, finger_index, draw_card_index);
 
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
@@ -386,6 +399,11 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
         game->discard_card_index = draw_card_index;
     }
 
+    // Check if we need to end the game.
+    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+        game->player_end_index = player_index;
+    }
+
     // Transition. If we're finishing the endgame, go to reveal everything.
     game->turn_index += 1;
     if ((player_index + 1) % game->player_count == game->player_end_index) {
@@ -403,12 +421,12 @@ error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t re
     // Record the previous card, if set.
     uint8_t player_index = game_player_index(game);
     finger_t finger = game->players[player_index].hand[finger_index];
+    if (finger_is_cleared(game->players[player_index].hand[finger_index])) return ERROR_FINGER_CLEARED;
 
     // Set the selected finger to the drawn card.
     uint8_t discard_card_index = game->discard_card_index;
     game->discard_card_index = -1;
-    error_t error = hand_reveal(game->players[player_index].hand, finger_index, discard_card_index);
-    if (error) { return error; }
+    hand_reveal(game->players[player_index].hand, finger_index, discard_card_index);
 
     // If the finger was already revealed, put that card on the discard pile.
     // Otherwise, use the random draw passed in as an argument.
@@ -433,6 +451,11 @@ error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t re
         game->discard_pile[game->discard_card_index] += 1;
         game->discard_pile[discard_card_index] += 2;
         game->discard_card_index = discard_card_index;
+    }
+
+    // Check if we need to end the game.
+    if (!game_is_ending(game) && hand_is_revealed(game->players[player_index].hand)) {
+        game->player_end_index = player_index;
     }
 
     // Transition. If we're finishing the endgame, go to reveal everything.
