@@ -6,6 +6,7 @@
 #define CARD_COUNTS {5, 10, 15, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}
 #define ROW_COUNT 3
 #define COLUMN_COUNT 4
+#define PLAYER_MAX 8
 
 #define FINGER_COUNT (ROW_COUNT * COLUMN_COUNT)
 #define CARD_COUNT (sizeof((uint8_t[])CARD_COUNTS) / sizeof(uint8_t))
@@ -21,6 +22,7 @@ typedef enum error_t: uint8_t {
     ERROR_FINGER_REVEALED = 7,
     ERROR_FINGER_CLEARED = 8,
     ERROR_DRAW_EXAUSTED = 9,
+    ERROR_TOO_MANY_PLAYERS = 10,
 } error_t;
 
 int32_t card_value(uint8_t card_index) {
@@ -116,8 +118,8 @@ uint8_t hand_count_cleared(const finger_t* hand) {
 }
 
 error_t hand_reveal(finger_t* hand, uint8_t finger_index, uint8_t card_index) {
-    if (finger_is_revealed(hand[finger_index])) { return ERROR_FINGER_REVEALED; }
-    if (finger_is_cleared(hand[finger_index])) { return ERROR_FINGER_CLEARED; }
+    if (finger_is_revealed(hand[finger_index])) return ERROR_FINGER_REVEALED;
+    if (finger_is_cleared(hand[finger_index])) return ERROR_FINGER_CLEARED;
 
     hand[finger_index] = finger_revealed(card_index);
 
@@ -142,6 +144,13 @@ typedef struct player_t {
     finger_t hand[FINGER_COUNT];
 } player_t;
 
+void player_new(player_t* player) {
+    *player = (player_t) { .score = 0 };
+    for (uint8_t i = 0; i < FINGER_COUNT; ++i) {
+        player->hand[i] = finger_hidden();
+    }
+}
+
 typedef enum game_state_t: uint8_t {
     GAME_REVEAL_DISCARD = 0,
     GAME_REVEAL_FIRST_CARD = 1,
@@ -162,11 +171,12 @@ typedef struct game_t {
     uint8_t player_count;
     uint8_t player_start_index;
     uint8_t player_end_index;
-    player_t players[8];
+    player_t players[PLAYER_MAX];
 } game_t;
 
-game_t game_new(uint8_t player_count) {
-    return (game_t) {
+error_t game_new(game_t* game, uint8_t player_count) {
+    if (player_count > PLAYER_MAX) return ERROR_TOO_MANY_PLAYERS;
+    *game = (game_t) {
         .round_index = 0,
         .turn_index = 0,
         .state = GAME_REVEAL_DISCARD,
@@ -179,6 +189,10 @@ game_t game_new(uint8_t player_count) {
         .player_end_index = -1,
         .players = {},
     };
+    for (uint8_t i = 0; i < player_count; ++i) {
+        player_new(&game->players[i]);
+    }
+    return OK;
 }
 
 uint8_t game_player_index(const game_t* game) {
@@ -199,10 +213,10 @@ void game_restock_draw_pile_if_empty(game_t* game) {
 }
 
 error_t game_reveal_discard(game_t* game, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_DISCARD) { return ERROR_MUST_REVEAL_DISCARD; }
+    if (game->state != GAME_REVEAL_DISCARD) return ERROR_MUST_REVEAL_DISCARD;
 
     // Draw the card from the all available cards.
-    if (game->draw_pile[card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[card_index] -= 1;
 
     // Set the discard card.
@@ -216,16 +230,16 @@ error_t game_reveal_discard(game_t* game, uint8_t card_index) {
 }
 
 error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_FIRST_CARD) { return ERROR_MUST_REVEAL_FIRST_CARD; }
+    if (game->state != GAME_REVEAL_FIRST_CARD) return ERROR_MUST_REVEAL_FIRST_CARD;
 
     // Draw the card from all available cards.
-    if (game->draw_pile[card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[card_index] -= 1;
 
     // Set the selected finger to the revealed card.
     uint8_t player_index = game_player_index(game);
     error_t error = hand_reveal(game->players[player_index].hand, finger_index, card_index);
-    if (error) { return error; }
+    if (error) return error;
 
     // Transition into revealing the second card if each player has gone.
     game->turn_index += 1;
@@ -238,16 +252,16 @@ error_t game_reveal_first_card(game_t* game, uint8_t finger_index, uint8_t card_
 }
 
 error_t game_reveal_second_card(game_t* game, uint8_t finger_index, uint8_t card_index) {
-    if (game->state != GAME_REVEAL_SECOND_CARD) { return ERROR_MUST_REVEAL_SECOND_CARD; }
+    if (game->state != GAME_REVEAL_SECOND_CARD) return ERROR_MUST_REVEAL_SECOND_CARD;
 
     // Draw the card from all available cards.
-    if (game->draw_pile[card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[card_index] -= 1;
 
     // Set the selected finger to the revealed card.
     uint8_t player_index = game_player_index(game);
     error_t error = hand_reveal(game->players[player_index].hand, finger_index, card_index);
-    if (error) { return error; }
+    if (error) return error;
 
     // Transition into the first turn if each player has gone.
     game->turn_index += 1;
@@ -271,10 +285,10 @@ error_t game_reveal_second_card(game_t* game, uint8_t finger_index, uint8_t card
 }
 
 error_t game_draw_card(game_t* game, uint8_t card_index) {
-    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) { return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD; }
+    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
 
     // Draw the card from all available cards.
-    if (game->draw_pile[card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+    if (game->draw_pile[card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[card_index] -= 1;
 
     // Recycle discards if we've exhausted the draw pile.
@@ -290,7 +304,7 @@ error_t game_draw_card(game_t* game, uint8_t card_index) {
 }
 
 error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t revealed_card_index) {
-    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) { return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW; }
+    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
 
     // Discard the top of the discard pile.
     game->discard_pile[game->discard_card_index] += 1;
@@ -300,7 +314,7 @@ error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t
     game->draw_card_index = -1;
 
     // Draw the revealed card from all available cards.
-    if (game->draw_pile[revealed_card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+    if (game->draw_pile[revealed_card_index] == 0) return ERROR_DRAW_EXAUSTED;
     game->draw_pile[revealed_card_index] -= 1;
 
     // Recycle discards if we've exhausted the draw pile.
@@ -332,7 +346,7 @@ error_t game_discard_draw_and_reveal(game_t* game, uint8_t finger_index, uint8_t
 }
 
 error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
-    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) { return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW; }
+    if (game->state != GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW) return ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
 
     // Record the previous card, if set.
     uint8_t player_index = game_player_index(game);
@@ -353,7 +367,7 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
         game->discard_card_index = finger.card_index;
     } else {        
         // Draw the card from all available cards.
-        if (game->draw_pile[replaced_card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+        if (game->draw_pile[replaced_card_index] == 0) return ERROR_DRAW_EXAUSTED;
         game->draw_pile[replaced_card_index] -= 1;
 
         // Recycle discards if we've exhausted the draw pile.
@@ -384,7 +398,7 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
 }
 
 error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t replaced_card_index) {
-    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) { return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD; }
+    if (game->state != GAME_DRAW_OR_REPLACE_WITH_DISCARD) return ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
 
     // Record the previous card, if set.
     uint8_t player_index = game_player_index(game);
@@ -402,7 +416,7 @@ error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t re
         game->discard_card_index = finger.card_index;
     } else {        
         // Draw the card from all available cards.
-        if (game->draw_pile[replaced_card_index] == 0) { return ERROR_DRAW_EXAUSTED; }
+        if (game->draw_pile[replaced_card_index] == 0) return ERROR_DRAW_EXAUSTED;
         game->draw_pile[replaced_card_index] -= 1;
 
         // Recycle discards if we've exhausted the draw pile.
