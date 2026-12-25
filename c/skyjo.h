@@ -372,6 +372,14 @@ error_t game_replace_with_draw(game_t* game, uint8_t finger_index, uint8_t repla
         game->discard_card_index = draw_card_index;
     }
 
+    // Transition. If we're finishing the endgame, go to reveal everything.
+    game->turn_index += 1;
+    if ((player_index + 1) % game->player_count == game->player_end_index) {
+        game->state = GAME_REVEAL_HIDDEN_CARDS;
+    } else {
+        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+    }
+
     return OK;
 }
 
@@ -403,4 +411,23 @@ error_t game_replace_with_discard(game_t* game, uint8_t finger_index, uint8_t re
         // Set it to the discard.
         game->discard_card_index = replaced_card_index;
     }
+
+    // If the reveal cleared a column, put the current top discard in the
+    // discard pile along with two of the cleared column cards. The last card
+    // in the cleared column becomes the new discard.
+    if (finger_is_cleared(game->players[player_index].hand[finger_index])) {
+        game->discard_pile[game->discard_card_index] += 1;
+        game->discard_pile[discard_card_index] += 2;
+        game->discard_card_index = discard_card_index;
+    }
+
+    // Transition. If we're finishing the endgame, go to reveal everything.
+    game->turn_index += 1;
+    if ((player_index + 1) % game->player_count == game->player_end_index) {
+        game->state = GAME_REVEAL_HIDDEN_CARDS;
+    } else {
+        game->state = GAME_DRAW_OR_REPLACE_WITH_DISCARD;
+    }
+
+    return OK;
 }
