@@ -23,7 +23,7 @@ static_assert(SKYJO_CARD_VALUE_MAX <= (UINT8_MAX >> 2), "skyjo.h only supports 6
 
 // MARK: Error
 
-typedef enum skyjo_error_t : uint8_t
+typedef enum skyjo_result_t : uint8_t
 {
     SKYJO_OK,
     SKYJO_ERROR_MUST_REVEAL_DISCARD,
@@ -32,6 +32,8 @@ typedef enum skyjo_error_t : uint8_t
     SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD,
     SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW,
     SKYJO_ERROR_MUST_REVEAL_HIDDEN_CARDS,
+    SKYJO_ERROR_MUST_SCORE_AND_DEAL_NEXT_ROUND,
+    SKYJO_ERROR_GAME_IS_ILLEGAL,
     SKYJO_ERROR_FINGER_IS_REVEALED,
     SKYJO_ERROR_FINGER_IS_CLEARED,
     SKYJO_ERROR_DRAW_IS_EXAUSTED,
@@ -43,7 +45,7 @@ typedef enum skyjo_error_t : uint8_t
     SKYJO_ERROR_TOO_MANY_CARDS,
     SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS,
     SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS,
-} skyjo_error_t;
+} skyjo_result_t;
 
 // MARK: Rules
 
@@ -68,9 +70,21 @@ static const skyjo_rules_t SKYJO_RULES = {
 
 /// Get the number of cards in a player's hand.
 static inline uint8_t
-skyjo_rules_finger_count(const skyjo_rules_t *rules)
+skyjo_rules_get_finger_count(const skyjo_rules_t *rules)
 {
     return rules->hand_row_count * rules->hand_column_count;
+}
+
+/// Get the number of cards in the deck.
+static inline uint16_t
+skyjo_rules_get_card_count(const skyjo_rules_t *rules)
+{
+    uint16_t count = 0;
+    for (uint8_t i = 0; i < rules->card_value_count; ++i)
+    {
+        count += rules->card_value_counts[i];
+    }
+    return count;
 }
 
 // MARK: Pile
@@ -86,7 +100,12 @@ typedef struct skyjo_pile_t
 static inline skyjo_pile_t
 skyjo_pile_new(const skyjo_rules_t *rules)
 {
-    return *(skyjo_pile_t *)&rules->card_value_counts;
+    skyjo_pile_t pile = {};
+    for (uint8_t i = 0; i < rules->card_value_count; ++i)
+    {
+        pile.card_value_counts[i] = rules->card_value_counts[i];
+    }
+    return pile;
 }
 
 /// Check whether a pile of cards is empty.
@@ -123,10 +142,10 @@ skyjo_pile_draw_unchecked(skyjo_pile_t *pile, uint8_t card_value_index)
 }
 
 /// Remove a card from a pile.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_pile_draw(const skyjo_rules_t *rules, skyjo_pile_t *pile, uint8_t card_value_index)
 {
-    if (card_value_index > rules->card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
+    if (card_value_index >= rules->card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
     if (pile->card_value_counts[card_value_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
 
     skyjo_pile_draw_unchecked(pile, card_value_index);
@@ -148,10 +167,10 @@ skyjo_pile_discard_unchecked(skyjo_pile_t *pile, uint8_t card_value_index)
 }
 
 /// Add n of the same card to a pile.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_pile_discard_many(const skyjo_rules_t *rules, skyjo_pile_t *pile, uint8_t card_value_index, uint8_t n)
 {
-    if (card_value_index > rules->card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
+    if (card_value_index >= rules->card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
     if (pile->card_value_counts[card_value_index] + n > rules->card_value_counts[card_value_index])
         return SKYJO_ERROR_TOO_MANY_CARDS;
 
@@ -160,7 +179,7 @@ skyjo_pile_discard_many(const skyjo_rules_t *rules, skyjo_pile_t *pile, uint8_t 
 }
 
 /// Add a card to a pile.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_pile_discard(const skyjo_rules_t *rules, skyjo_pile_t *pile, uint8_t card_value_index)
 {
     return skyjo_pile_discard_many(rules, pile, card_value_index, 1);
@@ -244,7 +263,7 @@ typedef struct skyjo_hand_t
 static inline bool
 skyjo_hand_is_revealed(const skyjo_rules_t *rules, const skyjo_hand_t *hand)
 {
-    for (uint8_t i = 0; i < skyjo_rules_finger_count(rules); ++i)
+    for (uint8_t i = 0; i < skyjo_rules_get_finger_count(rules); ++i)
     {
         if (skyjo_finger_is_hidden(hand->fingers[i]))
         {
@@ -259,7 +278,7 @@ static inline int16_t
 skyjo_hand_get_score(const skyjo_rules_t *rules, const skyjo_hand_t *hand)
 {
     int16_t score = 0;
-    for (uint8_t i = 0; i < skyjo_rules_finger_count(rules); ++i)
+    for (uint8_t i = 0; i < skyjo_rules_get_finger_count(rules); ++i)
     {
         if (skyjo_finger_is_revealed(hand->fingers[i]))
         {
@@ -274,7 +293,7 @@ static inline uint8_t
 skyjo_hand_get_count_hidden(const skyjo_rules_t *rules, const skyjo_hand_t *hand)
 {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < skyjo_rules_finger_count(rules); ++i)
+    for (uint8_t i = 0; i < skyjo_rules_get_finger_count(rules); ++i)
     {
         if (skyjo_finger_is_hidden(hand->fingers[i]))
         {
@@ -289,7 +308,7 @@ static inline uint8_t
 skyjo_hand_get_count_revealed(const skyjo_rules_t *rules, const skyjo_hand_t *hand)
 {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < skyjo_rules_finger_count(rules); ++i)
+    for (uint8_t i = 0; i < skyjo_rules_get_finger_count(rules); ++i)
     {
         if (skyjo_finger_is_revealed(hand->fingers[i]))
         {
@@ -304,7 +323,7 @@ static inline uint8_t
 skyjo_hand_get_count_cleared(const skyjo_rules_t *rules, const skyjo_hand_t *hand)
 {
     uint8_t count = 0;
-    for (uint8_t i = 0; i < skyjo_rules_finger_count(rules); ++i)
+    for (uint8_t i = 0; i < skyjo_rules_get_finger_count(rules); ++i)
     {
         if (skyjo_finger_is_cleared(hand->fingers[i]))
         {
@@ -329,7 +348,8 @@ skyjo_hand_reveal_unchecked(
     uint8_t column_end = column_start + rules->hand_row_count;
     for (uint8_t i = column_start; i < column_end; ++i)
     {
-        if (hand->fingers[i].card_value_index != card_value_index)
+        skyjo_finger_t finger = hand->fingers[i];
+        if (!skyjo_finger_is_revealed(finger) || finger.card_value_index != card_value_index)
         {
             break;
         }
@@ -344,10 +364,10 @@ skyjo_hand_reveal_unchecked(
 }
 
 /// Reveal a card in a player's hand.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_hand_reveal(const skyjo_rules_t *rules, skyjo_hand_t *hand, uint8_t finger_index, uint8_t card_value_index)
 {
-    if (finger_index >= skyjo_rules_finger_count(rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
     if (card_value_index >= rules->card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
     if (skyjo_finger_is_cleared(hand->fingers[finger_index])) return SKYJO_ERROR_FINGER_IS_CLEARED;
 
@@ -357,16 +377,16 @@ skyjo_hand_reveal(const skyjo_rules_t *rules, skyjo_hand_t *hand, uint8_t finger
 
 /// Hide a card in a player's hand without validating.
 static inline void
-skyjo_hand_hide_unchecked(skyjo_finger_t *hand, uint8_t finger_index)
+skyjo_hand_hide_unchecked(skyjo_hand_t *hand, uint8_t finger_index)
 {
-    hand[finger_index] = skyjo_finger_hidden();
+    hand->fingers[finger_index] = skyjo_finger_hidden();
 }
 
 /// Hide a card in a player's hand.
-static inline skyjo_error_t
-skyjo_hand_hide(const skyjo_rules_t *rules, skyjo_finger_t *hand, uint8_t finger_index)
+static inline skyjo_result_t
+skyjo_hand_hide(const skyjo_rules_t *rules, skyjo_hand_t *hand, uint8_t finger_index)
 {
-    if (finger_index >= skyjo_rules_finger_count(rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
 
     skyjo_hand_hide_unchecked(hand, finger_index);
     return SKYJO_OK;
@@ -404,6 +424,7 @@ typedef enum skyjo_game_state_t : uint8_t
     SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD = 3,
     SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW = 4,
     SKYJO_GAME_REVEAL_HIDDEN_CARDS = 5,
+    SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND = 6,
 } skyjo_game_state_t;
 
 /// A complete representation of a multi-round Skyjo game.
@@ -413,8 +434,7 @@ typedef struct skyjo_game_t
     // Game state
     uint16_t round_index;
     uint16_t turn_index;
-    skyjo_game_state_t state: 7;
-    bool hidden_pile_is_set: 1;
+    skyjo_game_state_t state;
     // Draw pile state
     skyjo_pile_t draw_pile;
     uint8_t draw_card_value_index;
@@ -423,6 +443,7 @@ typedef struct skyjo_game_t
     uint8_t discard_card_value_index;
     // Hidden pile state (used when shuffling discards)
     skyjo_pile_t hidden_pile;
+    bool hidden_pile_is_set;
     // Players
     uint8_t player_count;
     uint8_t player_start_index;
@@ -440,28 +461,25 @@ skyjo_game_new_unchecked(skyjo_game_t *game, skyjo_rules_t rules, uint8_t player
     game->draw_pile = skyjo_pile_new(&game->rules);
     game->player_count = player_count;
     game->player_end_index = player_count;
-    for (uint8_t i = 0; i < player_count; ++i)
-    {
-        skyjo_player_new(&game->players[i]);
-    }
 }
 
 /// Construct a new Skyjo game.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_new_with(skyjo_game_t *game, skyjo_rules_t rules, uint8_t player_count)
 {
     if (player_count > SKYJO_PLAYER_MAX) return SKYJO_ERROR_TOO_MANY_PLAYERS;
     if (player_count < 2) return SKYJO_ERROR_TOO_FEW_PLAYERS;
     if (rules.hand_row_count < 3) return SKYJO_ERROR_TOO_FEW_ROWS;
     if (rules.hand_column_count < 1) return SKYJO_ERROR_TOO_FEW_COLUMNS;
+    if (rules.card_value_count > SKYJO_CARD_VALUE_MAX) return SKYJO_ERROR_TOO_MANY_CARDS;
 
     // We index into player hands with uint8_t.
     uint16_t finger_count = (uint16_t)rules.hand_row_count * (uint16_t)rules.hand_column_count;
-    if (finger_count > UINT8_MAX) return SKYJO_ERROR_TOO_MANY_FINGERS;
+    if (finger_count > SKYJO_FINGER_MAX) return SKYJO_ERROR_TOO_MANY_FINGERS;
 
     // There must be at least one card in the draw pile once cards are dealt
     // and the discard is revealed.
-    uint16_t card_count = skyjo_pile_get_count(&rules, (skyjo_pile_t *)&rules.card_value_counts);
+    uint16_t card_count = skyjo_rules_get_card_count(&rules);
     if (card_count < player_count * finger_count + 3) return SKYJO_ERROR_TOO_MANY_PLAYERS;
 
     skyjo_game_new_unchecked(game, rules, player_count);
@@ -469,7 +487,7 @@ skyjo_game_new_with(skyjo_game_t *game, skyjo_rules_t rules, uint8_t player_coun
 }
 
 /// Construct a new Skyjo game with default rules.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_new(skyjo_game_t *game, uint8_t player_count)
 {
     return skyjo_game_new_with(game, SKYJO_RULES, player_count);
@@ -484,7 +502,7 @@ skyjo_game_get_player_index(const skyjo_game_t *game)
 
 /// Get the index of the player with the first highest score.
 static inline uint8_t
-skyjo_game_get_player_index_highest(const skyjo_game_t *game)
+skyjo_game_get_player_index_with_highest_hand_score(const skyjo_game_t *game)
 {
     uint8_t player_index_highest = 0;
     for (uint8_t i = 1; i < game->player_count; ++i)
@@ -496,26 +514,24 @@ skyjo_game_get_player_index_highest(const skyjo_game_t *game)
             player_index_highest = i;
         }
     }
-
     return player_index_highest;
 }
 
 /// Get the index of the player with the first lowest score.
 static inline uint8_t
-skyjo_game_get_player_index_lowest(const skyjo_game_t *game)
+skyjo_game_get_player_index_with_lowest_hand_score(const skyjo_game_t *game)
 {
-    uint8_t player_index_highest = 0;
+    uint8_t player_index_lowest = 0;
     for (uint8_t i = 1; i < game->player_count; ++i)
     {
-        int16_t player_highest_score = skyjo_hand_get_score(&game->rules, &game->players[player_index_highest].hand);
+        int16_t player_lowest_score = skyjo_hand_get_score(&game->rules, &game->players[player_index_lowest].hand);
         int16_t player_i_score = skyjo_hand_get_score(&game->rules, &game->players[i].hand);
-        if (player_i_score < player_highest_score)
+        if (player_i_score < player_lowest_score)
         {
-            player_index_highest = i;
+            player_index_lowest = i;
         }
     }
-
-    return player_index_highest;
+    return player_index_lowest;
 }
 
 /// Check whether the current player is taking their last turn of the round.
@@ -523,6 +539,20 @@ static inline bool
 skyjo_game_is_round_ending(const skyjo_game_t *game)
 {
     return game->player_end_index < game->player_count;
+}
+
+/// Check whether all cards are cleared or revealed.
+static inline bool
+skyjo_game_is_round_ended(const skyjo_game_t *game)
+{
+    for (uint8_t i = 0; i < game->player_count; ++i)
+    {
+        if (!skyjo_hand_is_revealed(&game->rules, &game->players[i].hand))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// Get the pile to draw hidden cards from.
@@ -553,7 +583,7 @@ skyjo_game_reveal_discard_unchecked(skyjo_game_t *game, uint8_t card_value_index
 }
 
 /// Reveal the first discard after "dealing" each player their hand.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_reveal_discard(skyjo_game_t *game, uint8_t card_value_index)
 {
     if (game->state != SKYJO_GAME_REVEAL_DISCARD) return SKYJO_ERROR_MUST_REVEAL_DISCARD;
@@ -585,11 +615,11 @@ skyjo_game_reveal_first_card_unchecked(skyjo_game_t *game, uint8_t finger_index,
 }
 
 /// Reveal the current player's first card.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_reveal_first_card(skyjo_game_t *game, uint8_t finger_index, uint8_t card_value_index)
 {
     if (game->state != SKYJO_GAME_REVEAL_FIRST_CARD) return SKYJO_ERROR_MUST_REVEAL_FIRST_CARD;
-    if (finger_index >= skyjo_rules_finger_count(&game->rules)) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
     if (card_value_index >= game->rules.card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
     if (game->draw_pile.card_value_counts[card_value_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
 
@@ -618,17 +648,17 @@ skyjo_game_reveal_second_card_unchecked(skyjo_game_t *game, uint8_t finger_index
         // On the first round, choose the first player to go by highest sum.
         if (game->round_index == 0)
         {
-            game->player_start_index = skyjo_game_get_player_index_highest(game);
+            game->player_start_index = skyjo_game_get_player_index_with_highest_hand_score(game);
         }
     }
 }
 
 /// Reveal the current player's second card.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_reveal_second_card(skyjo_game_t *game, uint8_t finger_index, uint8_t card_value_index)
 {
-    if (game->state != SKYJO_GAME_REVEAL_FIRST_CARD) return SKYJO_ERROR_MUST_REVEAL_FIRST_CARD;
-    if (finger_index >= skyjo_rules_finger_count(&game->rules)) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
+    if (game->state != SKYJO_GAME_REVEAL_SECOND_CARD) return SKYJO_ERROR_MUST_REVEAL_SECOND_CARD;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
     if (card_value_index >= game->rules.card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
     if (game->draw_pile.card_value_counts[card_value_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
 
@@ -673,6 +703,7 @@ skyjo_game_draw_card_unchecked(skyjo_game_t *game, uint8_t card_value_index)
         {
             game->hidden_pile = game->draw_pile;
             game->draw_pile = game->discard_pile;
+            game->discard_pile = (skyjo_pile_t){};
             game->hidden_pile_is_set = true;
         }
     }
@@ -685,7 +716,7 @@ skyjo_game_draw_card_unchecked(skyjo_game_t *game, uint8_t card_value_index)
 }
 
 /// Start the current player's turn by drawing a card.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_draw_card(skyjo_game_t *game, uint8_t card_value_index)
 {
     if (game->state != SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD) return SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
@@ -740,11 +771,23 @@ skyjo_game_discard_draw_and_reveal_unchecked(
         game->player_end_index = player_index;
     }
 
-    // Transition. If we're finishing the endgame, go to reveal everything.
+    // If we're ending a round and have reached the final turn, transition into
+    // revealing remaining hidden cards and scoring. Otherwise, start the next turn.
     game->turn_index += 1;
-    if ((player_index + 1) % game->player_count == game->player_end_index)
+    player_index = skyjo_game_get_player_index(game);
+    if (player_index == game->player_end_index)
     {
-        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND;
+        do
+        {
+            if (!skyjo_hand_is_revealed(&game->rules, &game->players[player_index].hand))
+            {
+                game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+                break;
+            }
+            game->turn_index += 1;
+            player_index = skyjo_game_get_player_index(game);
+        } while (player_index != game->player_end_index);
     }
     else
     {
@@ -753,12 +796,12 @@ skyjo_game_discard_draw_and_reveal_unchecked(
 }
 
 /// Finish the current player's turn by discarding the draw and revealing a card.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_discard_draw_and_reveal(skyjo_game_t *game, uint8_t finger_index, uint8_t revealed_card_value_index)
 {
     if (game->state != SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW)
         return SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    if (finger_index >= skyjo_rules_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
     if (revealed_card_value_index >= game->rules.card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
 
     skyjo_pile_t *reveal_pile = skyjo_game_get_reveal_pile(game);
@@ -810,11 +853,8 @@ skyjo_game_replace_with_draw_unchecked(skyjo_game_t *game, uint8_t finger_index,
     if (skyjo_finger_is_cleared(game->players[player_index].hand.fingers[finger_index]))
     {
         skyjo_pile_discard_unchecked(&game->discard_pile, game->discard_card_value_index);
-        skyjo_pile_discard_many_unchecked(
-            &game->discard_pile,
-            replaced_card_value_index,
-            game->rules.hand_row_count - 1);
-        game->discard_card_value_index = replaced_card_value_index;
+        skyjo_pile_discard_many_unchecked(&game->discard_pile, draw_card_value_index, game->rules.hand_row_count - 1);
+        game->discard_card_value_index = draw_card_value_index;
     }
 
     // Check if we need to end the game.
@@ -823,11 +863,23 @@ skyjo_game_replace_with_draw_unchecked(skyjo_game_t *game, uint8_t finger_index,
         game->player_end_index = player_index;
     }
 
-    // Transition. If we're finishing the endgame, go to reveal everything.
+    // If we're ending a round and have reached the final turn, transition into
+    // revealing remaining hidden cards and scoring. Otherwise, start the next turn.
     game->turn_index += 1;
-    if ((player_index + 1) % game->player_count == game->player_end_index)
+    player_index = skyjo_game_get_player_index(game);
+    if (player_index == game->player_end_index)
     {
-        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND;
+        do
+        {
+            if (!skyjo_hand_is_revealed(&game->rules, &game->players[player_index].hand))
+            {
+                game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+                break;
+            }
+            game->turn_index += 1;
+            player_index = skyjo_game_get_player_index(game);
+        } while (player_index != game->player_end_index);
     }
     else
     {
@@ -836,12 +888,12 @@ skyjo_game_replace_with_draw_unchecked(skyjo_game_t *game, uint8_t finger_index,
 }
 
 /// Finish the current player's turn by replacing and discarding a finger with the draw.
-static inline skyjo_error_t
+static inline skyjo_result_t
 skyjo_game_replace_with_draw(skyjo_game_t *game, uint8_t finger_index, uint8_t replaced_card_value_index)
 {
     if (game->state != SKYJO_GAME_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW)
         return SKYJO_ERROR_MUST_DISCARD_DRAW_AND_REVEAL_OR_REPLACE_WITH_DRAW;
-    if (finger_index >= skyjo_rules_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
 
     uint8_t player_index = skyjo_game_get_player_index(game);
     if (skyjo_finger_is_cleared(game->players[player_index].hand.fingers[finger_index]))
@@ -899,9 +951,9 @@ skyjo_game_replace_with_discard_unchecked(skyjo_game_t *game, uint8_t finger_ind
         skyjo_pile_discard_unchecked(&game->discard_pile, game->discard_card_value_index);
         skyjo_pile_discard_many_unchecked(
             &game->discard_pile,
-            replaced_card_value_index,
+            discard_card_value_index,
             game->rules.hand_row_count - 1);
-        game->discard_card_value_index = replaced_card_value_index;
+        game->discard_card_value_index = discard_card_value_index;
     }
 
     // Check if we need to end the game.
@@ -910,11 +962,23 @@ skyjo_game_replace_with_discard_unchecked(skyjo_game_t *game, uint8_t finger_ind
         game->player_end_index = player_index;
     }
 
-    // Transition. If we're finishing the endgame, go to reveal everything.
+    // If we're ending a round and have reached the final turn, transition into
+    // revealing remaining hidden cards and scoring. Otherwise, start the next turn.
     game->turn_index += 1;
-    if ((player_index + 1) % game->player_count == game->player_end_index)
+    player_index = skyjo_game_get_player_index(game);
+    if (player_index == game->player_end_index)
     {
-        game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+        game->state = SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND;
+        do
+        {
+            if (!skyjo_hand_is_revealed(&game->rules, &game->players[player_index].hand))
+            {
+                game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+                break;
+            }
+            game->turn_index += 1;
+            player_index = skyjo_game_get_player_index(game);
+        } while (player_index != game->player_end_index);
     }
     else
     {
@@ -922,11 +986,12 @@ skyjo_game_replace_with_discard_unchecked(skyjo_game_t *game, uint8_t finger_ind
     }
 }
 
-static inline skyjo_error_t
+/// Take the current player's turn by replacing a card with the current discard.
+static inline skyjo_result_t
 skyjo_game_replace_with_discard(skyjo_game_t *game, uint8_t finger_index, uint8_t replaced_card_value_index)
 {
     if (game->state != SKYJO_GAME_DRAW_OR_REPLACE_WITH_DISCARD) return SKYJO_ERROR_MUST_DRAW_OR_REPLACE_WITH_DISCARD;
-    if (finger_index >= skyjo_rules_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
 
     uint8_t player_index = skyjo_game_get_player_index(game);
     if (skyjo_finger_is_cleared(game->players[player_index].hand.fingers[finger_index]))
@@ -942,5 +1007,121 @@ skyjo_game_replace_with_discard(skyjo_game_t *game, uint8_t finger_index, uint8_
     }
 
     skyjo_game_replace_with_discard_unchecked(game, finger_index, replaced_card_value_index);
+    return SKYJO_OK;
+}
+
+/// Reveal a hidden card after the final turn without validating.
+static inline void
+skyjo_game_reveal_hidden_card_unchecked(skyjo_game_t *game, uint8_t finger_index, uint8_t revealed_card_value_index)
+{
+    // Draw the revealed card from remaining hidden cards.
+    skyjo_pile_t *reveal_pile = skyjo_game_get_reveal_pile(game);
+    skyjo_pile_draw_unchecked(reveal_pile, revealed_card_value_index);
+
+    // Set the selected finger to the revealed card.
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    skyjo_hand_reveal_unchecked(
+        &game->rules,
+        &game->players[player_index].hand,
+        finger_index,
+        revealed_card_value_index);
+
+    // If the reveal cleared a column, put the current top discard in the
+    // discard pile along with two of the cleared column cards. The last card
+    // in the cleared column becomes the new discard.
+    if (skyjo_finger_is_cleared(game->players[player_index].hand.fingers[finger_index]))
+    {
+        skyjo_pile_discard_unchecked(&game->discard_pile, game->discard_card_value_index);
+        skyjo_pile_discard_many_unchecked(
+            &game->discard_pile,
+            revealed_card_value_index,
+            game->rules.hand_row_count - 1);
+        game->discard_card_value_index = revealed_card_value_index;
+    }
+
+    // If we're ending a round and have reached the final turn, transition into
+    // revealing remaining hidden cards and scoring. Otherwise, start the next turn.
+    game->state = SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND;
+    do
+    {
+        if (!skyjo_hand_is_revealed(&game->rules, &game->players[player_index].hand))
+        {
+            game->state = SKYJO_GAME_REVEAL_HIDDEN_CARDS;
+            break;
+        }
+        game->turn_index += 1;
+        player_index = skyjo_game_get_player_index(game);
+    } while (player_index != game->player_end_index);
+}
+
+/// Reveal a hidden card after the final turn.
+static inline skyjo_result_t
+skyjo_game_reveal_hidden_card(skyjo_game_t *game, uint8_t finger_index, uint8_t revealed_card_value_index)
+{
+    if (game->state != SKYJO_GAME_REVEAL_HIDDEN_CARDS) return SKYJO_ERROR_MUST_REVEAL_HIDDEN_CARDS;
+    if (!skyjo_game_is_round_ending(game)) return SKYJO_ERROR_GAME_IS_ILLEGAL;
+    if (finger_index >= skyjo_rules_get_finger_count(&game->rules)) return SKYJO_ERROR_FINGER_INDEX_OUT_OF_BOUNDS;
+    if (revealed_card_value_index >= game->rules.card_value_count) return SKYJO_ERROR_CARD_VALUE_INDEX_OUT_OF_BOUNDS;
+
+    skyjo_pile_t *reveal_pile = skyjo_game_get_reveal_pile(game);
+    if (reveal_pile->card_value_counts[revealed_card_value_index] == 0) return SKYJO_ERROR_DRAW_IS_EXAUSTED;
+
+    uint8_t player_index = skyjo_game_get_player_index(game);
+    if (skyjo_finger_is_revealed(game->players[player_index].hand.fingers[finger_index]))
+        return SKYJO_ERROR_FINGER_IS_REVEALED;
+    if (skyjo_finger_is_cleared(game->players[player_index].hand.fingers[finger_index]))
+        return SKYJO_ERROR_FINGER_IS_CLEARED;
+
+    skyjo_game_reveal_hidden_card_unchecked(game, finger_index, revealed_card_value_index);
+    return SKYJO_OK;
+}
+
+/// Calculate all player scores and begin the next round without validating.
+static inline void
+skyjo_game_score_and_deal_next_round_unchecked(skyjo_game_t *game)
+{
+    int16_t player_end_hand_score = skyjo_hand_get_score(&game->rules, &game->players[game->player_end_index].hand);
+    int16_t player_end_hand_score_multiplier = 1;
+
+    // Add all scores except for the player who ended the round. If any hand
+    // scores were lower than theirs, multiply their received score by 2.
+    for (uint8_t i = 0; i < game->player_count; ++i)
+    {
+        if (i != game->player_end_index)
+        {
+            int16_t player_hand_score = skyjo_hand_get_score(&game->rules, &game->players[i].hand);
+            game->players[i].score += player_hand_score;
+            if (player_end_hand_score > 0 && player_hand_score <= player_end_hand_score)
+            {
+                player_end_hand_score_multiplier = 2;
+            }
+        }
+    }
+    game->players[game->player_end_index].score += player_end_hand_score * player_end_hand_score_multiplier;
+
+    // Reset the game for the next round.
+    game->round_index += 1;
+    game->turn_index = 0;
+    game->state = SKYJO_GAME_REVEAL_DISCARD;
+    game->draw_pile = skyjo_pile_new(&game->rules);
+    game->discard_pile = (skyjo_pile_t){};
+    game->hidden_pile = (skyjo_pile_t){};
+    game->hidden_pile_is_set = false;
+    game->player_start_index = game->player_end_index;
+    game->player_end_index = game->player_count;
+    for (uint8_t i = 0; i < game->player_count; ++i)
+    {
+        game->players[i].hand = (skyjo_hand_t){};
+    }
+}
+
+/// Calculate all player scores and begin the next round.
+static inline skyjo_result_t
+skyjo_game_score_and_deal_next_round(skyjo_game_t *game)
+{
+    if (game->state != SKYJO_GAME_SCORE_AND_DEAL_NEXT_ROUND) return SKYJO_ERROR_MUST_SCORE_AND_DEAL_NEXT_ROUND;
+    if (!skyjo_game_is_round_ending(game) || !skyjo_game_is_round_ended(game)) return SKYJO_ERROR_GAME_IS_ILLEGAL;
+
+    skyjo_game_score_and_deal_next_round_unchecked(game);
     return SKYJO_OK;
 }
