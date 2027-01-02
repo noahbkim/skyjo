@@ -104,7 +104,7 @@ class SingleplayerScene: SKScene, Configurable {
         guard let view = self.view else { return }
         let location = self.convertPoint(fromView: sender.location(in: view))
         switch sender.state {
-        case .began: self.panBegan(sender, at: location)
+        case .began: self.panBegan(sender, at: location - sender.translation(in: view))
         case .changed: self.panChanged(sender, at: location)
         case .ended: self.panEnded(sender, at: location)
         case .cancelled: self.panCancelled(sender, at: location)
@@ -118,13 +118,19 @@ class SingleplayerScene: SKScene, Configurable {
             if self.computeDrawPileRect().contains(location) {
                 self.dealAndRevealDiscard()
             }
+        case .revealFirstCard, .revealSecondCard:
+            guard let (cardLocation, cardNode) = self.getCard(at: location) else { return }
+            if case .finger(self.game.playerIndex, let fingerIndex) = cardLocation {
+                self.revealCard(fingerIndex: fingerIndex, cardNode: cardNode)
+            }
         default: break
         }
     }
     
     func panBegan(_ sender: UIPanGestureRecognizer, at location: CGPoint) {
         guard self.cardDrag == nil else { return }
-        if let (cardLocation, cardNode) = self.cardNodes.first(where: { $1.contains(location) }) {
+        guard self.activeTask == nil else { return }
+        if let (cardLocation, cardNode) = self.getCard(at: location) {
             cardNode.move(toParent: self)
             cardNode.zPosition = 5
             let touchLocation = cardNode.convert(location, from: self)
@@ -152,14 +158,38 @@ class SingleplayerScene: SKScene, Configurable {
         }
     }
     
-    func dealAndRevealDiscard() {
+    func revealCard(fingerIndex: Int, cardNode: CardNode) {
+        guard self.activeTask == nil else { return }
+        
+        let cardValueIndex = self.game.pickRandomDraw(using: &self.rng)
+        let cardValue = self.game.rules.cardValues[cardValueIndex]
+        
+        if self.game.state == .revealFirstCard {
+            do { try self.game.revealFirstCard(fingerIndex: fingerIndex, cardValueIndex: cardValueIndex) }
+            catch { preconditionFailure("failed to reveal card \(cardValueIndex): \(error)") }
+        } else {
+            do { try self.game.revealSecondCard(fingerIndex: fingerIndex, cardValueIndex: cardValueIndex) }
+            catch { preconditionFailure("failed to reveal card \(cardValueIndex): \(error)") }
+        }
+        
         self.activeTask = Task {
             defer { self.activeTask = nil }
             
-            let cardValueIndex = self.game.pickRandomDraw(using: &self.rng)
-            let cardValue = self.game.rules.cardValues[cardValueIndex]
-            do { try self.game.revealDiscard(cardValueIndex: cardValueIndex) }
-            catch { preconditionFailure("failed to reveal discard \(cardValueIndex): \(error)") }
+            await cardNode.flip(cardValue: cardValue)
+            await self.hint()
+        }
+    }
+    
+    func dealAndRevealDiscard() {
+        guard self.activeTask == nil else { return }
+        
+        let cardValueIndex = self.game.pickRandomDraw(using: &self.rng)
+        let cardValue = self.game.rules.cardValues[cardValueIndex]
+        do { try self.game.revealDiscard(cardValueIndex: cardValueIndex) }
+        catch { preconditionFailure("failed to reveal discard \(cardValueIndex): \(error)") }
+        
+        self.activeTask = Task {
+            defer { self.activeTask = nil }
             
             for playerIndex in 0..<self.game.playerCount {
                 for fingerIndex in 0..<self.game.rules.handFingerCount {
@@ -181,6 +211,9 @@ class SingleplayerScene: SKScene, Configurable {
                     SKAction.playSoundFileNamed("Set Down", waitForCompletion: false)
                 ]
             )
+            
+            let _ = self.createDrawPileCard()
+            await self.hint()
         }
     }
     
@@ -198,7 +231,6 @@ class SingleplayerScene: SKScene, Configurable {
     }
     
     func moveCard(_ from: CardLocation, to: CardLocation, with actions: [SKAction] = []) async {
-        guard from != to else { return }
         guard let fromCardNode = self.cardNodes.removeValue(forKey: from) else { return }
         let toCardNode = self.cardNodes.updateValue(fromCardNode, forKey: to)
 
@@ -207,7 +239,7 @@ class SingleplayerScene: SKScene, Configurable {
         switch to {
         case .discardPile:
             parent = self
-            position = self.computeDiscardPosition()
+            position = self.computeDiscardPilePosition()
         case .drawPile:
             parent = self
             position = self.computeDrawPilePosition()
@@ -223,6 +255,7 @@ class SingleplayerScene: SKScene, Configurable {
         fromCardNode.move(toParent: parent)
         
         var action = SKAction.move(to: position, duration: 0.15)
+        action.timingMode = .easeInEaseOut
         if !actions.isEmpty {
             action = SKAction.group([action] + actions)
         }
@@ -231,6 +264,26 @@ class SingleplayerScene: SKScene, Configurable {
         fromCardNode.zPosition = 1
         
         toCardNode?.removeFromParent()
+    }
+    
+    func getCard(at location: CGPoint) -> (CardLocation, CardNode)? {
+        for (cardLocation, cardNode) in self.cardNodes {
+            let relativeLocation = cardNode.convert(location, from: self)
+            if CGRect(centered: self.cardSize).contains(relativeLocation) {
+                return (cardLocation, cardNode)
+            }
+        }
+        return nil
+    }
+    
+    func getRect(for cardLocation: CardLocation) -> CGRect {
+        switch cardLocation {
+        case .discardPile: return self.computeDiscardPileRect()
+        case .drawPile: return self.computeDrawPileRect()
+        case .draw: return self.computeDrawRect()
+        case .finger(let playerIndex, let fingerIndex):
+            return self.playerNodes[playerIndex].computeCardRect(forIndex: fingerIndex)
+        }
     }
     
     func checkCards() async {
@@ -254,6 +307,27 @@ class SingleplayerScene: SKScene, Configurable {
         
         if self.game.state == .discardDrawAndRevealOrReplaceWithDraw {
             assert(self.cardNodes[.draw] != nil)
+        }
+    }
+    
+    func hint() async {
+        guard self.game.playerIndex == 0 else {
+            for cardNode in self.cardNodes.values {
+                cardNode.effect = nil
+            }
+            return
+        }
+        
+        if self.game.state == .revealFirstCard || self.game.state == .revealSecondCard {
+            if self.cardDrag == nil {
+                for (cardLocation, cardNode) in self.cardNodes {
+                    if case .finger(self.game.playerIndex, _) = cardLocation, cardNode.cardValue == nil {
+                        cardNode.effect = .highlight
+                    } else {
+                        cardNode.effect = nil
+                    }
+                }
+            }
         }
     }
     
@@ -384,12 +458,16 @@ class SingleplayerScene: SKScene, Configurable {
         self.menuNode.zPosition = 1
     }
     
-    func computeDiscardPosition() -> CGPoint {
+    func computeDiscardPilePosition() -> CGPoint {
         let cardSize = self.cardSize
         let width = (cardSize.width + self.margin) * 4 + self.margin
         let originX = -width / 2 + self.margin
         let controlsPosition = self.computeControlsPosition()
         return controlsPosition + CGPoint(x: originX + (cardSize.width + self.margin) + cardSize.width / 2, y: 0)
+    }
+    
+    func computeDiscardPileRect() -> CGRect {
+        return CGRect(centered: self.cardSize) + self.computeDiscardPilePosition()
     }
     
     func updateDiscardPileOutlineNode() {
@@ -398,8 +476,8 @@ class SingleplayerScene: SKScene, Configurable {
         self.discardPileOutlineNode.path = path.copy(dashingWithPhase: 0, lengths: [7, 5])
         self.discardPileOutlineNode.strokeColor = UIColor(white: 1, alpha: 0.5)
         self.discardPileOutlineNode.lineWidth = 2
-        self.discardPileOutlineNode.position = self.computeDiscardPosition()
-}
+        self.discardPileOutlineNode.position = self.computeDiscardPilePosition()
+    }
     
     func computeDrawPilePosition() -> CGPoint {
         let cardSize = self.cardSize
@@ -425,6 +503,10 @@ class SingleplayerScene: SKScene, Configurable {
         let originX = -width / 2 + self.margin
         let controlsPosition = self.computeControlsPosition()
         return controlsPosition + CGPoint(x: originX + 3 * (cardSize.width + self.margin) + cardSize.width / 2, y: 0)
+    }
+    
+    func computeDrawRect() -> CGRect {
+        CGRect(centered: self.cardSize) + self.computeDrawPosition()
     }
     
     func updateDrawOutlineNode() {

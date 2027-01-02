@@ -59,6 +59,10 @@ class PlayerNode: SKShapeNode, Configurable, Rectangular {
             )
             + CGPoint(x: cardSize.width / 2, y: cardSize.height / 2)
     }
+    
+    func computeCardRect(forIndex index: Int) -> CGRect {
+        CGRect(centered: self.cardSize) + self.computeCardPosition(forIndex: index)
+    }
         
     func update() {
         self.path = self.computePath()
