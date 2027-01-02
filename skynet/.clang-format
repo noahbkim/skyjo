@@ -1,0 +1,12 @@
+BasedOnStyle: LLVM
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AllowShortIfStatementsOnASingleLine: WithoutElse
+BinPackArguments: false
+BinPackParameters: false
+BitFieldColonSpacing: After
+BreakBeforeBinaryOperators: NonAssignment
+ColumnLimit: 120
+ContinuationIndentWidth: 4
+IndentWidth: 4
+PointerAlignment: Left

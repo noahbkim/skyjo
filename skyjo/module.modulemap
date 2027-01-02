@@ -1,0 +1,4 @@
+module Skyjo {
+    header "skyjo.h"
+    export *
+}

@@ -1,0 +1,4 @@
+module Skynet {
+    header "skynet.hpp"
+    export *
+}
