@@ -3,20 +3,38 @@ import SpriteKit
 import SwiftUI
 
 class SingleplayerScene: SKScene, Configurable {
-    var playerNodes: [PlayerNode] = [PlayerNode(), PlayerNode()]
-    var controlsOutlineNode: SKShapeNode = SKShapeNode()
-    var menuNode: SKShapeNode = SKShapeNode()
-    var drawPileNode: CardNode = CardNode()
-    var discardPileOutlineNode: SKShapeNode = SKShapeNode()
-    var discardNode: CardNode? = nil
-    var drawOutlineNode: SKShapeNode = SKShapeNode()
-    var drawNode: CardNode? = nil
-    let impactFeedbackGenerator = UIImpactFeedbackGenerator()
-    
+    var game: Game = Game(playerCount: 2)
+    var rng: RandomNumberGenerator = SystemRandomNumberGenerator()
+    var models: [Model] = []
     var activeTask: Task<Void, Never>? = nil
     
-    var models: [Model] = []
-
+    enum CardLocation: Hashable, Equatable {
+        case discardPile
+        case drawPile
+        case draw
+        case finger(playerIndex: Int, fingerIndex: Int)
+    }
+    
+    struct CardDrag: Equatable {
+        let cardLocation: CardLocation
+        let cardNode: CardNode
+        let touchLocation: CGPoint
+    }
+    
+    var playerNodes: [PlayerNode] = [PlayerNode(), PlayerNode()]
+    var cardNodes: [CardLocation: CardNode] = [:]
+    var cardDrag: CardDrag? = nil
+    
+    var controlsOutlineNode: SKShapeNode = SKShapeNode()
+    var menuNode: SKShapeNode = SKShapeNode()
+    var discardPileOutlineNode: SKShapeNode = SKShapeNode()
+    var drawPileNode: CardNode = CardNode()
+    var drawOutlineNode: SKShapeNode = SKShapeNode()
+    
+    var tapGestureRecognizer: UITapGestureRecognizer = UITapGestureRecognizer()
+    var panGestureRecognizer: UIPanGestureRecognizer = UIPanGestureRecognizer()
+    let impactFeedbackGenerator: UIImpactFeedbackGenerator = UIImpactFeedbackGenerator()
+    
     struct Options: Equatable {
         var tableRect: CGRect = CGRect()
         var playerHandSize: CGSize = CGSize()
@@ -35,22 +53,17 @@ class SingleplayerScene: SKScene, Configurable {
         }
     }
     
-    var controller: SingleplayerController = StartSingleplayerController(
-        game: Game(playerCount: 2),
-        rng: SystemRandomNumberGenerator(),
-    ) {
-        willSet { self.controller.didExit(self) }
-        didSet { self.controller.didEnter(self) }
-    }
-    
     override init(size: CGSize) {
         super.init(size: size)
+        self.tapGestureRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        self.panGestureRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         self.isUserInteractionEnabled = true
         self.playerNodes.forEach { self.addChild($0) }
+        self.cardNodes.forEach{ self.addChild($1) }
         self.addChild(self.controlsOutlineNode)
         self.addChild(self.menuNode)
-        self.addChild(self.drawPileNode)
         self.addChild(self.discardPileOutlineNode)
+        self.addChild(self.drawPileNode)
         self.addChild(self.drawOutlineNode)
     }
 
@@ -59,7 +72,6 @@ class SingleplayerScene: SKScene, Configurable {
     
     override func sceneDidLoad() {
         super.sceneDidLoad()
-        self.controller.didEnter(self)
         self.update()
         do { try self.models = [Model()] }
         catch { preconditionFailure("failed to load model: \(error)") }
@@ -68,6 +80,13 @@ class SingleplayerScene: SKScene, Configurable {
     override func didMove(to view: SKView) {
         super.didMove(to: view)
         self.layout()
+        view.addGestureRecognizer(self.tapGestureRecognizer)
+        view.addGestureRecognizer(self.panGestureRecognizer)
+    }
+    
+    override func willMove(from view: SKView) {
+        view.removeGestureRecognizer(self.tapGestureRecognizer)
+        view.removeGestureRecognizer(self.panGestureRecognizer)
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -75,33 +94,167 @@ class SingleplayerScene: SKScene, Configurable {
         self.layout()
     }
     
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesEnded(touches, with: event)
-        self.controller.touchesBegan(self, touches, with: event)
+    @objc func handleTap(_ sender: UITapGestureRecognizer) {
+        guard let view = self.view else { return }
+        let location = self.convertPoint(fromView: sender.location(in: view))
+        self.didTap(sender, at: location)
     }
     
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesMoved(touches, with: event)
-        self.controller.touchesMoved(self, touches, with: event)
+    @objc func handlePan(_ sender: UIPanGestureRecognizer) {
+        guard let view = self.view else { return }
+        let location = self.convertPoint(fromView: sender.location(in: view))
+        switch sender.state {
+        case .began: self.panBegan(sender, at: location)
+        case .changed: self.panChanged(sender, at: location)
+        case .ended: self.panEnded(sender, at: location)
+        case .cancelled: self.panCancelled(sender, at: location)
+        default: break
+        }
     }
     
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesEnded(touches, with: event)
-        self.controller.touchesEnded(self, touches, with: event)
+    func didTap(_ sender: UITapGestureRecognizer, at location: CGPoint) {
+        switch self.game.state {
+        case .revealDiscard:
+            if self.computeDrawPileRect().contains(location) {
+                self.dealAndRevealDiscard()
+            }
+        default: break
+        }
     }
     
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        super.touchesCancelled(touches, with: event)
-        self.controller.touchesCancelled(self, touches, with: event)
+    func panBegan(_ sender: UIPanGestureRecognizer, at location: CGPoint) {
+        guard self.cardDrag == nil else { return }
+        if let (cardLocation, cardNode) = self.cardNodes.first(where: { $1.contains(location) }) {
+            cardNode.move(toParent: self)
+            cardNode.zPosition = 5
+            let touchLocation = cardNode.convert(location, from: self)
+            self.cardDrag = CardDrag(cardLocation: cardLocation, cardNode: cardNode, touchLocation: touchLocation)
+        }
     }
     
-    func createDraw() -> CardNode {
-        let cardNode = CardNode()
-        cardNode.size = self.cardSize
-        cardNode.position = self.computeDrawPilePosition()
-        cardNode.zPosition = 5
-        self.addChild(cardNode)
-        return cardNode
+    func panChanged(_ sender: UIPanGestureRecognizer, at location: CGPoint) {
+        if let cardDrag = self.cardDrag  {
+            cardDrag.cardNode.position = location - cardDrag.touchLocation
+        }
+    }
+    
+    func panEnded(_ sender: UIPanGestureRecognizer, at location: CGPoint) {
+        if let cardDrag = self.cardDrag {
+            self.cardDrag = nil
+            Task { await self.moveCard(cardDrag.cardLocation, to: cardDrag.cardLocation) }
+        }
+    }
+    
+    func panCancelled(_ sender: UIPanGestureRecognizer, at location: CGPoint) {
+        if let cardDrag = self.cardDrag {
+            self.cardDrag = nil
+            Task { await self.moveCard(cardDrag.cardLocation, to: cardDrag.cardLocation) }
+        }
+    }
+    
+    func dealAndRevealDiscard() {
+        self.activeTask = Task {
+            defer { self.activeTask = nil }
+            
+            let cardValueIndex = self.game.pickRandomDraw(using: &self.rng)
+            let cardValue = self.game.rules.cardValues[cardValueIndex]
+            do { try self.game.revealDiscard(cardValueIndex: cardValueIndex) }
+            catch { preconditionFailure("failed to reveal discard \(cardValueIndex): \(error)") }
+            
+            for playerIndex in 0..<self.game.playerCount {
+                for fingerIndex in 0..<self.game.rules.handFingerCount {
+                    let _ = self.createDrawPileCard()
+                    await self.moveCard(
+                        .drawPile,
+                        to: .finger(playerIndex: playerIndex, fingerIndex: fingerIndex),
+                        with: [SKAction.playSoundFileNamed("Set Down", waitForCompletion: false)]
+                    )
+                }
+            }
+            
+            let discardNode = self.createDrawPileCard()
+            await self.moveCard(
+                .drawPile,
+                to: .discardPile,
+                with: [
+                    discardNode.flipAction(cardValue: cardValue),
+                    SKAction.playSoundFileNamed("Set Down", waitForCompletion: false)
+                ]
+            )
+        }
+    }
+    
+    func createDrawPileCard() -> CardNode {
+        if let cardNode = self.cardNodes[.drawPile] {
+            return cardNode
+        } else {
+            let cardNode = CardNode()
+            cardNode.size = self.cardSize
+            cardNode.position = self.computeDrawPilePosition()
+            self.cardNodes[.drawPile] = cardNode
+            self.addChild(cardNode)
+            return cardNode
+        }
+    }
+    
+    func moveCard(_ from: CardLocation, to: CardLocation, with actions: [SKAction] = []) async {
+        guard from != to else { return }
+        guard let fromCardNode = self.cardNodes.removeValue(forKey: from) else { return }
+        let toCardNode = self.cardNodes.updateValue(fromCardNode, forKey: to)
+
+        let parent: SKNode
+        let position: CGPoint
+        switch to {
+        case .discardPile:
+            parent = self
+            position = self.computeDiscardPosition()
+        case .drawPile:
+            parent = self
+            position = self.computeDrawPilePosition()
+        case .draw:
+            parent = self
+            position = self.computeDrawPosition()
+        case .finger(let playerIndex, let fingerIndex):
+            parent = self.playerNodes[playerIndex]
+            position = self.playerNodes[playerIndex].computeCardPosition(forIndex: fingerIndex)
+        }
+        
+        fromCardNode.zPosition = 5
+        fromCardNode.move(toParent: parent)
+        
+        var action = SKAction.move(to: position, duration: 0.15)
+        if !actions.isEmpty {
+            action = SKAction.group([action] + actions)
+        }
+        
+        await fromCardNode.run(action)
+        fromCardNode.zPosition = 1
+        
+        toCardNode?.removeFromParent()
+    }
+    
+    func checkCards() async {
+        for (playerIndex, player) in self.game.players.enumerated() {
+            for (fingerIndex, finger) in player.hand.fingers.enumerated() {
+                let cardNode = self.cardNodes[.finger(playerIndex: playerIndex, fingerIndex: fingerIndex)]
+                switch finger {
+                case .hidden:
+                    assert(cardNode != nil && cardNode!.cardValue == nil)
+                case .revealed(let card):
+                    assert(cardNode != nil && cardNode!.cardValue == card.value)
+                case .cleared:
+                    assert(cardNode == nil)
+                }
+            }
+        }
+        
+        if self.game.state != .revealDiscard {
+            assert(self.cardNodes[.discardPile] != nil)
+        }
+        
+        if self.game.state == .discardDrawAndRevealOrReplaceWithDraw {
+            assert(self.cardNodes[.draw] != nil)
+        }
     }
     
     func layout() {
@@ -254,6 +407,10 @@ class SingleplayerScene: SKScene, Configurable {
         let originX = -width / 2 + self.margin
         let controlsPosition = self.computeControlsPosition()
         return controlsPosition + CGPoint(x: originX + 2 * (cardSize.width + self.margin) + cardSize.width / 2, y: 0)
+    }
+    
+    func computeDrawPileRect() -> CGRect {
+        CGRect(centered: self.cardSize) + self.computeDrawPilePosition()
     }
     
     func updateDrawPileNode() {

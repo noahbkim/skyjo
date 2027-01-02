@@ -1,0 +1,2 @@
+- [ ] Remove intermediate `TAKE_DISCARD` state
+- [ ] Bifurcate methhods that may reveal a card into _hidden and _revealed

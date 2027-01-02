@@ -1,0 +1,5 @@
+- [ ] Implement full tree search
+- [ ] Port Python bindings
+- [ ] Migrate training code
+- [ ] Reorder encoder layout for readability
+- [ ] Order fingers by column to remove conversion logic in encoder

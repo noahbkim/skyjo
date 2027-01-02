@@ -1,0 +1,5 @@
+- [ ] Fix hitboxes for drag and drop
+- [ ] Add a tap-based control scheme (tap to select, tap again to move)
+- [ ] Add double tap to discard and reveal
+- [ ] Simplify controller logic
+- [ ] Animate the deck running out & shuffling

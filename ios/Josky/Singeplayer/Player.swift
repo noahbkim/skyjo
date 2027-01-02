@@ -3,7 +3,6 @@ import SpriteKit
 class PlayerNode: SKShapeNode, Configurable, Rectangular {
     var nameNode: SKLabelNode = SKLabelNode()
     var scoreNode: SKLabelNode = SKLabelNode()
-    var cardNodes: [CardNode?] = []
     
     enum Orientation: Equatable {
         case InfoAbove
@@ -43,16 +42,6 @@ class PlayerNode: SKShapeNode, Configurable, Rectangular {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     
-    func getFirstCard(touchedBy touches: Set<UITouch>) -> (Int, CardNode, UITouch)? {
-        for (fingerIndex, cardNode) in self.cardNodes.enumerated() {
-            guard let cardNode = cardNode else { continue }
-            if let touch = touches.first(where: cardNode.contains) {
-                return (fingerIndex, cardNode, touch)
-            }
-        }
-        return nil
-    }
-    
     func computeCardPosition(forIndex index: Int, transpose: Bool = false) -> CGPoint {
         let cardSize = self.cardSize
         let handColumnCount = CGFloat(self.handColumnCount)
@@ -77,18 +66,9 @@ class PlayerNode: SKShapeNode, Configurable, Rectangular {
         self.fillColor = .init(white: 0, alpha: 0.2)
         self.updateNameNode()
         self.updateScoreNode()
-        for _ in self.cardNodes.count..<self.options.handCardCount {  // ?
-            self.cardNodes.append(nil)
-        }
-        for (i, cardNode) in self.cardNodes.enumerated() {
-            if let cardNode = cardNode {
-                cardNode.size = self.cardSize
-                cardNode.position = self.computeCardPosition(forIndex: i)
-            }
-        }
         self.theme.stylePlayer(playerNode: self)
     }
-        
+
     func updateNameNode() {
         self.nameNode.text = self.name
         self.nameNode.fontName = "HelveticaNeue"
